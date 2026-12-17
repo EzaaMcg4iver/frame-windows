@@ -392,7 +392,11 @@ Future<String> renameToUnique(String partial, String dir, String baseName,
   final map = mapPath ?? (p) => p;
   for (var n = 1; n < 10000; n++) {
     final cand = '$dir$sep${uniqueCandidateName(baseName, n)}';
-    if (File(map(cand)).existsSync() || Directory(map(cand)).existsSync()) {
+    // Cek eksplisit semua tipe entity (file/folder/link) sebelum rename:
+    // Windows Directory.rename ke target existing throw PathExists,
+    // File.rename bisa nimpa — dua-duanya ora boleh kejadian.
+    if (FileSystemEntity.typeSync(map(cand), followLinks: false) !=
+        FileSystemEntityType.notFound) {
       continue;
     }
     try {

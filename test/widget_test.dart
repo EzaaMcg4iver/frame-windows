@@ -239,8 +239,10 @@ Input #0, matroska,webm, from 'x.mkv':
     final out = await renameToUnique(
         partial.path, tmp.path, 'VID-frames-unik',
         isDir: true, sep: Platform.pathSeparator);
-    expect(out, '${tmp.path}/VID-frames-unik (2)');
-    expect(File('$out/frame-0002.png').readAsStringSync(), 'baru2');
+    final sep = Platform.pathSeparator;
+    expect(out, '${tmp.path}${sep}VID-frames-unik (2)');
+    expect(
+        File('$out${sep}frame-0002.png').readAsStringSync(), 'baru2');
     expect(File('${existing.path}/frame-0001.png').readAsStringSync(), 'lama');
     expect(partial.existsSync(), isFalse);
   });
@@ -254,7 +256,8 @@ Input #0, matroska,webm, from 'x.mkv':
     final out = await renameToUnique(
         partial.path, tmp.path, 'video-potong.mp4',
         sep: Platform.pathSeparator);
-    expect(out, '${tmp.path}/video-potong (2).mp4');
+    expect(
+        out, '${tmp.path}${Platform.pathSeparator}video-potong (2).mp4');
     expect(File(out).readAsStringSync(), 'baru');
     expect(File('${tmp.path}/video-potong.mp4').readAsStringSync(), 'lama');
   });
