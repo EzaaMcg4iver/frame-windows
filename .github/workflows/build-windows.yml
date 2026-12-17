@@ -7,18 +7,38 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: conkframe-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - id: ver
+        shell: pwsh
+        run: |
+          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)' | Select-Object -First 1
+          $v = $line.Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "ConkFrame version $v"
 
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.24.5'
           channel: stable
-          cache: true
+          cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       - uses: actions/setup-python@v5
         with:
@@ -27,26 +47,29 @@ jobs:
       - name: Generate logo/icon + download font Inter
         shell: pwsh
         run: |
-          pip install pillow
+          pip install pillow==11.0.0
           python tool/make_assets.py
           New-Item -ItemType Directory -Force assets\fonts | Out-Null
           Invoke-WebRequest 'https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf' -OutFile 'assets\fonts\InterVariable.ttf'
+          if ((Get-Item 'assets\fonts\InterVariable.ttf').Length -lt 100000) { throw 'Font Inter download rusak' }
 
       - name: Flutter config + pub get
         run: |
           flutter config --enable-windows-desktop
-          flutter pub get
+          flutter pub get --enforce-lockfile
 
-      - name: Analyze
-        run: flutter analyze
+      - name: Analyze + test
+        run: |
+          flutter analyze
+          flutter test
 
       - name: Build Windows release
         run: flutter build windows --release
 
-      - name: Download ffmpeg (essentials) + taruh sebelahan exe
+      - name: Download ffmpeg + taruh sebelahan exe
         shell: pwsh
         run: |
-          $urls = @('https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip', 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip')
+          $urls = @('https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip', 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip')
           $ok = $false
           foreach ($url in $urls) {
             for ($i = 1; $i -le 3; $i++) {
@@ -58,16 +81,13 @@ jobs:
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract
           $ff = Get-ChildItem ffmpeg-extract -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           $lic = Get-ChildItem ffmpeg-extract -Recurse | Where-Object { $_.Name -like 'LICENSE*' } | Select-Object -First 1
+          if (-not $ff) { throw 'ffmpeg.exe ora ketemu di zip' }
+          if (-not $lic) { throw 'LICENSE ffmpeg ora ketemu, build dibatalkan (GPL)' }
           $rel = 'build\windows\x64\runner\Release'
           Copy-Item $ff.FullName "$rel\ffmpeg.exe"
-          if ($lic) { Copy-Item $lic.FullName "$rel\LICENSE-ffmpeg.txt" }
+          Copy-Item $lic.FullName "$rel\LICENSE-ffmpeg.txt"
+          & "$rel\ffmpeg.exe" -version | Select-Object -First 1
           Get-ChildItem $rel
-
-      - name: Zip portable
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path 'build\windows\x64\runner\Release\*' -DestinationPath 'dist\ConkFrame-v0.4.0-win64.zip' -Force
 
       - name: Install Inno Setup
         shell: pwsh
@@ -76,19 +96,39 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\ConkFrame.iss
+          $exe = Get-ChildItem dist\*.exe
+          if ($exe.Count -ne 1) { throw "Installer exe harus tepat 1, ketemu $($exe.Count)" }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($exe.Name)" | Out-File dist\SHA256SUMS.txt -Encoding ascii
           Get-ChildItem dist
 
-      - name: Upload artifacts
+      - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ConkFrame-v0.4.0-windows
-          path: dist/*
+          name: ConkFrame-v${{ steps.ver.outputs.version }}-installer
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
           if-no-files-found: error
 
-      - name: Release (tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          files: dist/*
-          generate_release_notes: true
+          name: ConkFrame-v${{ needs.build.outputs.version }}-installer
+          path: dist
+      - name: Upload installer ke Release (exe only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release upload "${{ github.ref_name }}" dist/*.exe dist/SHA256SUMS.txt \
+            --repo "${{ github.repository }}" --clobber
