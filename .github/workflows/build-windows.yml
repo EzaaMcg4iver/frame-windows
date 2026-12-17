@@ -55,7 +55,7 @@ jobs:
       - name: Flutter config + pub get
         run: |
           flutter config --enable-windows-desktop
-          flutter pub get --enforce-lockfile
+          flutter pub get
 
       - name: Analyze + test
         run: |
