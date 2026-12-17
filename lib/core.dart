@@ -96,7 +96,9 @@ class _Stream {
 }
 
 /// Parse output `ffmpeg -hide_banner -i file` (stderr).
-/// Anchor ketat ^Duration: / ^Stream # biar metadata title ora ngeracun.
+/// Anchor ketat ^\s*Duration: / ^\s*Stream # biar metadata title ora ngeracun
+/// (baris title mulai 'title :' jadi ora match). Format stream ffmpeg baru:
+/// 'Stream #0:0[0x1](und): Video:' — bracket id sebelum bahasa, urutan bebas.
 /// Return null kalau durasi/stream video ora kebaca.
 ProbeInfo? parseProbe(String text) {
   double? rawDur;
@@ -107,7 +109,7 @@ ProbeInfo? parseProbe(String text) {
   final durRe = RegExp(
       r'^\s*Duration:\s*(\d+):(\d+):([\d.]+)(?:\s*,\s*start:\s*(-?[\d.]+))?');
   final streamRe = RegExp(
-      r'^\s*Stream #\d+:(\d+)(?:\([^)]*\))?(?:\[[^\]]*\])?:\s*(\w+):\s*([^,\n]+)(.*)$');
+      r'^\s*Stream #\d+:(\d+)(?:\([^)]*\)|\[[^\]]*\])*:\s*(\w+):\s*([^,\n]+)(.*)$');
   for (final line in text.split('\n')) {
     final dm = durRe.firstMatch(line);
     if (dm != null && rawDur == null) {

@@ -46,6 +46,26 @@ Input #0, matroska, from 'x.mkv':
       expect(info.fps, 30);
       expect(info.hasAudio, isTrue);
     });
+    test('probe format ffmpeg asli [0x1](und) + title poisoning', () {
+      // Sample asli ffmpeg -hide_banner -i (indent + id bracket sebelum bahasa).
+      const text = '''
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'VID-20261007-WA0060.mp4':
+  Metadata:
+    title           : Duration: 09:09:09 Stream #0:9: Video: 1920x1080
+  Duration: 00:00:30.90, start: 0.000000, bitrate: 27 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 192x144 [SAR 1:1 DAR 4:3], 22 kb/s, 8 fps, 8 tbr, 16384 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 128 kb/s (default)
+''';
+      final info = parseProbe(text)!;
+      expect(info.duration, closeTo(30.9, 0.01));
+      expect(info.streamIndex, 0);
+      expect(info.width, 192);
+      expect(info.height, 144);
+      expect(info.fps, 8);
+      expect(info.hasAudio, isTrue);
+    });
     test('probe cover + rotasi + SAR', () {
       const text = '''
   Duration: 00:00:10.00, start: 0.000000, bitrate: 1000 kb/s
