@@ -25,6 +25,29 @@ double effInterval(double interval, double fps, bool unique) {
   return math.max(interval, 1 / fps);
 }
 
+/// Mode batch Convert: 'unik' frame asli doang, 'interval' paksa interval
+/// (duplikat boleh), 'interpolasi' frame tengah disintesis minterpolate
+/// biar interval beneran asli tanpa duplikat persis.
+const batchModes = ['unik', 'interval', 'interpolasi'];
+
+double effIntervalMode(double interval, double fps, String mode) =>
+    effInterval(interval, fps, mode == 'unik');
+
+/// Filter ffmpeg batch per mode. Interpolasi: minterpolate ke fps target
+/// (1/interval) + fps eof_action=pass biar frame endpoint ikut keluar
+/// (8fps/30,93dtk interval 0,1 -> 310 frame, terverifikasi sintetis).
+/// Target <= fps sumber: ora perlu sintesis, fps filter biasa cukup.
+String batchModeFilter(String mode, double interval, double fps) {
+  final eff = effIntervalMode(interval, fps, mode);
+  final target = 1 / interval;
+  if (mode == 'interpolasi' && (fps <= 0 || target > fps)) {
+    final t = target.toStringAsFixed(6);
+    return 'minterpolate=fps=$t:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,'
+        'fps=$t:round=near:eof_action=pass';
+  }
+  return 'fps=${(1 / eff).toStringAsFixed(6)}:round=near:eof_action=pass';
+}
+
 /// Estimasi jumlah frame batch. Endpoint akhir ora ikut (fps filter),
 /// jadi ceil(L/eff - eps), minimal 1 kalau rentang > 0.
 int batchEstimate(double length, double eff) {
@@ -252,7 +275,8 @@ class Prefs {
   double quality = 95;
   double interval = 0.1;
   bool cutFast = false;
-  bool batchUnique = true;
+  bool batchUnique = true; // legacy, dimigrasi ke batchMode
+  String batchMode = 'unik'; // unik | interval | interpolasi
   bool pngFast = true;
   String gpuMode = 'auto'; // auto | on | off
   bool cutGpu = true;
@@ -266,10 +290,16 @@ Prefs parsePrefs(Object? raw, String defaultOutDir) {
   bool b(String k, bool dflt) => raw[k] is bool ? raw[k] as bool : dflt;
   p.dark = b('dark', false);
   final tm = raw['themeMode'];
-  p.themeMode = (tm is String && ['terang','gelap','sistem'].contains(tm)) ? tm : (p.dark ? 'gelap' : 'terang');
+  p.themeMode = (tm is String && ['terang', 'gelap', 'sistem'].contains(tm))
+      ? tm
+      : (p.dark ? 'gelap' : 'terang');
   p.formatPng = b('formatPng', true);
   p.cutFast = b('cutFast', false);
   p.batchUnique = b('batchUnique', true);
+  final bm = raw['batchMode'];
+  p.batchMode = (bm is String && batchModes.contains(bm))
+      ? bm
+      : (p.batchUnique ? 'unik' : 'interval');
   p.pngFast = b('pngFast', true);
   p.cutGpu = b('cutGpu', true);
   final q = raw['quality'];
@@ -294,7 +324,8 @@ Map<String, dynamic> prefsToJson(Prefs p) => {
       'quality': p.quality,
       'interval': p.interval,
       'cutFast': p.cutFast,
-      'batchUnique': p.batchUnique,
+      'batchUnique': p.batchMode == 'unik',
+      'batchMode': p.batchMode,
       'pngFast': p.pngFast,
       'gpuMode': p.gpuMode,
       'cutGpu': p.cutGpu,
@@ -357,8 +388,8 @@ class HistoryEntry {
     final ts = raw['ts'], kind = raw['kind'], input = raw['input'];
     final output = raw['output'], status = raw['status'];
     if (ts is! num || kind is! String || input is! String) return null;
-    return HistoryEntry(ts.toInt(), kind, input,
-        output is String ? output : '', status is String ? status : 'selesai');
+    return HistoryEntry(ts.toInt(), kind, input, output is String ? output : '',
+        status is String ? status : 'selesai');
   }
 }
 
@@ -370,7 +401,6 @@ List<HistoryEntry> parseHistory(Object? raw) {
       .take(100)
       .toList();
 }
-
 
 /// Nama kandidat unik: n=1 nama asli, n>=2 'nama (n)' sebelum ekstensi.
 String uniqueCandidateName(String baseName, int n) {

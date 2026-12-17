@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 
-const kVersion = '0.5.4';
+const kVersion = '0.5.5';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -118,7 +118,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ];
 
   Prefs p = Prefs();
-  int page = 0; // 0 Beranda 1 Convert 2 Potong Video 3 Potong Gambar 4 Antrian 5 Riwayat 6 Pengaturan
+  int page =
+      0; // 0 Beranda 1 Convert 2 Potong Video 3 Potong Gambar 4 Antrian 5 Riwayat 6 Pengaturan
   final jobs = <Job>[];
   final jobsN = ValueNotifier<int>(0);
   List<HistoryEntry> history = [];
@@ -138,8 +139,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   double batchStart = 0, batchEnd = 0;
   double cutStart = 0, cutEnd = 0;
   bool busy = false, playing = false, picking = false;
-  String status = 'Siap. Buka video dulu bang.';
-  Uint8List? previewBytes;
+  final statusN = ValueNotifier<String>('Siap. Buka video dulu bang.');
+  String get status => statusN.value;
+  set status(String s) => statusN.value = s;
+  final previewN = ValueNotifier<Uint8List?>(null);
   Timer? _playTimer, _previewDebounce, _prefsDebounce, _cancelTimer;
   int _previewGen = 0, _loadGen = 0;
   bool _previewBusy = false, _previewPending = false;
@@ -157,7 +160,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _probeCache = <String, ProbeInfo>{};
   final _rand = math.Random();
 
-  bool get isDark => p.themeMode == 'gelap' ||
+  bool get isDark =>
+      p.themeMode == 'gelap' ||
       (p.themeMode == 'sistem' &&
           WidgetsBinding.instance.platformDispatcher.platformBrightness ==
               Brightness.dark);
@@ -165,7 +169,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool get hasFile => file != null && probe != null;
   double get duration => probe?.duration ?? 0;
   double get fps => probe?.fps ?? 0;
-  double get eff => effInterval(p.interval, fps, p.batchUnique);
+  double get eff => effIntervalMode(p.interval, fps, p.batchMode);
   int get batchEst => batchEstimate(batchEnd - batchStart, eff);
   String get fileMeta => hasFile
       ? '${probe!.dispW}×${probe!.dispH}${fps > 0 ? ' • ${fmtDur(fps)} fps' : ''} • ${fmtDur(duration)} dtk'
@@ -303,6 +307,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     progressN.dispose();
     jobsN.dispose();
     cropRectN.dispose();
+    statusN.dispose();
+    previewN.dispose();
     super.dispose();
   }
 
@@ -322,8 +328,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     try {
-      final ver = await _runRaw(['-version'],
-          timeout: const Duration(seconds: 10));
+      final ver =
+          await _runRaw(['-version'], timeout: const Duration(seconds: 10));
       final hw = await _runRaw(['-hide_banner', '-hwaccels'],
           timeout: const Duration(seconds: 10));
       final enc = await _runRaw(['-hide_banner', '-encoders'],
@@ -402,7 +408,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         s.contains('kepotong')) {
       _diag('STATUS', s);
     }
-    if (mounted) setState(() => status = s);
+    status = s; // statusN: cuma status bar yang rebuild
   }
 
   // ---------- log diagnostik ----------
@@ -420,10 +426,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             flush: true);
       }
       final ts = DateTime.now().toIso8601String();
-      f.writeAsStringSync(
-          '[$ts] $event${detail.isEmpty ? '' : '\n$detail'}\n',
-          mode: FileMode.append,
-          flush: true);
+      f.writeAsStringSync('[$ts] $event${detail.isEmpty ? '' : '\n$detail'}\n',
+          mode: FileMode.append, flush: true);
     } catch (_) {}
   }
 
@@ -444,7 +448,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _copyDiagLog() async {
     try {
       final text = _diagFile.existsSync() ? _diagFile.readAsStringSync() : '';
-      final tail = text.length > 60000 ? text.substring(text.length - 60000) : text;
+      final tail =
+          text.length > 60000 ? text.substring(text.length - 60000) : text;
       await Clipboard.setData(ClipboardData(text: tail));
       _setStatus('Log diagnostik kesalin, tinggal paste ke chat bang.');
     } catch (e) {
@@ -570,10 +575,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               running.progress = progressN.value!;
               jobsN.value++;
             }
-            if (mounted) {
-              setState(
-                  () => status = '$label ${(progressN.value! * 100).round()}%');
-            }
+            final pctStatus = '$label ${(progressN.value! * 100).round()}%';
+            if (status != pctStatus) status = pctStatus;
           }
         }
       }
@@ -717,7 +720,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   // ---------- picker PowerShell ----------
-  Future<String?> _pick(String kind) async { // video|gambar|folder
+  Future<String?> _pick(String kind) async {
+    // video|gambar|folder
     final folder = kind == 'folder';
     if (!Platform.isWindows || picking || busy) return null;
     setState(() => picking = true);
@@ -816,8 +820,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       final args = attempts[i];
       _diag('PROBE', 'attempt=${i + 1} ffmpeg=$_ffmpeg args=${args.join(' ')}');
       try {
-        final r =
-            await _runRaw(args, timeout: const Duration(seconds: 30));
+        final r = await _runRaw(args, timeout: const Duration(seconds: 30));
         info = parseProbe(r.stderr);
         _diag('PROBE_HASIL',
             'attempt=${i + 1} exit=${r.code} parse=${info == null ? 'NULL' : 'dur=${info.duration} ${info.width}x${info.height} fps=${info.fps} codec=${info.codec} stream=${info.streamIndex}'}\nstderr:\n${r.stderr}');
@@ -906,7 +909,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         batchEnd = info!.duration;
         cutStart = 0;
         cutEnd = info.duration;
-        previewBytes = null;
+        previewN.value = null;
         playing = false;
         busy = false;
         status = 'Video kebuka. Geser slider, presisi 0,1 detik.';
@@ -960,7 +963,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final cached = _previewCache.remove(key);
     if (cached != null) {
       _previewCache[key] = cached; // LRU touch
-      if (mounted) setState(() => previewBytes = cached);
+      if (mounted) previewN.value = cached;
       if (playing) _prefetchPreview(at + 0.1);
       return;
     }
@@ -1031,7 +1034,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         _previewCache.remove(_previewCache.keys.first);
       }
       if (gen == _previewGen && loadGen == _loadGen && mounted) {
-        setState(() => previewBytes = bytes);
+        previewN.value = bytes;
       }
       if (playing) _prefetchPreview(at + 0.1);
     } catch (e) {
@@ -1240,9 +1243,13 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final snapPng = p.formatPng, snapQ = qualityToQ(p.quality);
     final snapOut = p.outDir, snapStem = _stem;
     final snapStart = batchStart, snapEnd = batchEnd;
-    final snapEff = eff, snapUnique = p.batchUnique;
+    final snapEff = eff,
+        snapMode = p.batchMode,
+        snapInterval = p.interval,
+        snapFps = fps;
     final snapEstBytes = _batchEstBytes;
-    final job = _startJob('Convert MP4 ke ${snapPng ? 'PNG' : 'JPG'}', fileName);
+    final job =
+        _startJob('Convert MP4 ke ${snapPng ? 'PNG' : 'JPG'}', fileName);
     setState(() {
       busy = true;
       status = 'Mengambil ±$count frame… 0%';
@@ -1257,13 +1264,15 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             'sisa ${_fmtBytes(free.toDouble())}.';
       }
       final ext = snapPng ? 'png' : 'jpg';
-      final modeTag = snapUnique ? 'unik' : 'interval';
+      final modeTag = snapMode; // unik | interval | interpolasi (suffix folder)
+      _diag('BATCH',
+          'mode=$snapMode interval=$snapInterval eff=$snapEff fpsSumber=$snapFps estimasi=$count');
       final base =
           '$snapStem-frames-${_stamp(snapStart)}-tiap${fmtDur(snapEff).replaceAll(',', '_')}dtk-$modeTag';
       partialDir = _claimPartialDir(snapOut, base);
       final vfList = [
         ..._imageFilter(png: snapPng),
-        'fps=${(1 / snapEff).toStringAsFixed(6)}:round=near:eof_action=pass',
+        batchModeFilter(snapMode, snapInterval, snapFps),
       ];
       List<String> build(bool hw) => [
             '-hide_banner',
@@ -1296,9 +1305,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       } catch (_) {
         if (!pr.isHdr || _cancelled) rethrow;
         await _cleanDirContents(partialDir);
-        final vf2 = [
-          'fps=${(1 / snapEff).toStringAsFixed(6)}:round=near:eof_action=pass'
-        ];
+        final vf2 = [batchModeFilter(snapMode, snapInterval, snapFps)];
         await _ffmpegProgress(
             (hw) => [
                   '-hide_banner',
@@ -1570,9 +1577,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   Future<void> _openFolderOf(String path) async {
     try {
-      final dir = Directory(path).existsSync()
-          ? path
-          : File(path).parent.path;
+      final dir = Directory(path).existsSync() ? path : File(path).parent.path;
       await _ensureOutDir(dir);
       await Process.start(_explorer, [dir]);
     } catch (e) {
@@ -1637,17 +1642,26 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       final at = math.min(pos, math.max(0.0, duration - 0.05));
       await _ffmpegOk(
           (hw) => [
-                '-hide_banner', '-loglevel', 'error',
+                '-hide_banner',
+                '-loglevel',
+                'error',
                 if (hw) ..._hwArgs,
-                '-threads', '6',
-                '-ss', (at + pr.startOffset).toStringAsFixed(3),
-                '-i', _long(f),
-                '-map', '0:${pr.streamIndex}',
-                '-frames:v', '1',
+                '-threads',
+                '6',
+                '-ss',
+                (at + pr.startOffset).toStringAsFixed(3),
+                '-i',
+                _long(f),
+                '-map',
+                '0:${pr.streamIndex}',
+                '-frames:v',
+                '1',
                 if (_imageFilter(png: true).isNotEmpty) ...[
-                  '-vf', _imageFilter(png: true).join(',')
+                  '-vf',
+                  _imageFilter(png: true).join(',')
                 ],
-                '-y', tmp,
+                '-y',
+                tmp,
               ],
           timeout: const Duration(seconds: 60));
       await _validateFile(tmp, 'Ambil frame');
@@ -1678,7 +1692,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         .split(Platform.pathSeparator)
         .last
         .replaceAll(RegExp(r'\.[^.]+$'), ''));
-    final job = _startJob('Potong Gambar', src.split(Platform.pathSeparator).last);
+    final job =
+        _startJob('Potong Gambar', src.split(Platform.pathSeparator).last);
     setState(() {
       busy = true;
       status = 'Memotong gambar ${px.w}×${px.h}…';
@@ -1699,14 +1714,21 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       ].join(',');
       await _ffmpegOk(
           (hw) => [
-                '-hide_banner', '-loglevel', 'error',
-                '-threads', '6',
-                '-i', _long(src),
-                '-frames:v', '1',
-                '-vf', vf,
+                '-hide_banner',
+                '-loglevel',
+                'error',
+                '-threads',
+                '6',
+                '-i',
+                _long(src),
+                '-frames:v',
+                '1',
+                '-vf',
+                vf,
                 if (snapPng && p.pngFast) ...['-compression_level', '1'],
                 if (!snapPng) ...['-q:v', '$snapQ'],
-                '-y', _long(partial!),
+                '-y',
+                _long(partial!),
               ],
           timeout: const Duration(seconds: 60),
           onHwFallback: () => _deleteQuiet(partial!));
@@ -2031,8 +2053,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         const Spacer(),
         Container(height: 1, color: t.divider),
         const SizedBox(height: 8),
-        Text(
-            '${isDark ? '☾ Gelap' : '☀ Terang'} · v$kVersion',
+        Text('${isDark ? '☾ Gelap' : '☀ Terang'} · v$kVersion',
             style: TextStyle(fontSize: 11, color: t.muted)),
       ]),
     );
@@ -2041,15 +2062,17 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
   Widget _statusBar() {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
-      decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: t.barBorder))),
+      decoration:
+          BoxDecoration(border: Border(top: BorderSide(color: t.barBorder))),
       child: Row(children: [
         Expanded(
-          child: Tooltip(
-            message: status,
-            child: SelectableText('${busy ? '⏳ ' : '● '}$status',
-                maxLines: 1,
-                style: TextStyle(fontSize: 11, color: t.muted)),
+          child: ValueListenableBuilder<String>(
+            valueListenable: statusN,
+            builder: (_, statusV, __) => Tooltip(
+              message: statusV,
+              child: SelectableText('${busy ? '⏳ ' : '● '}$statusV',
+                  maxLines: 1, style: TextStyle(fontSize: 11, color: t.muted)),
+            ),
           ),
         ),
         const SizedBox(width: 6),
@@ -2156,7 +2179,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           ],
         ]),
         const SizedBox(height: 12),
-        _panel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _panel(
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _lab('VIDEO TERAKHIR'),
           const SizedBox(height: 8),
           Text(
@@ -2179,48 +2203,47 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                     small: true)),
             const SizedBox(width: 8),
             Expanded(
-                child: _pillBtn('Potong Gambar', Icons.crop,
-                    () => setState(() => page = 3),
+                child: _pillBtn(
+                    'Potong Gambar', Icons.crop, () => setState(() => page = 3),
                     small: true)),
           ]),
         ])),
         const SizedBox(height: 12),
         _panel(ValueListenableBuilder<int>(
           valueListenable: jobsN,
-          builder: (_, __, ___) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _lab('ANTRIAN BERJALAN'),
-                const SizedBox(height: 8),
-                if (running == null)
-                  Text('Ora ada proses jalan.',
-                      style: TextStyle(fontSize: 12, color: t.muted))
-                else ...[
-                  Row(children: [
-                    Expanded(
-                        child: Text('${running.kind} — ${running.input}',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: t.text))),
-                    Text('${(running.progress * 100).round()}%',
+          builder: (_, __, ___) =>
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _lab('ANTRIAN BERJALAN'),
+            const SizedBox(height: 8),
+            if (running == null)
+              Text('Ora ada proses jalan.',
+                  style: TextStyle(fontSize: 12, color: t.muted))
+            else ...[
+              Row(children: [
+                Expanded(
+                    child: Text('${running.kind} — ${running.input}',
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: t.muted)),
-                  ]),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                        value: running.progress,
-                        minHeight: 7,
-                        backgroundColor: t.track,
-                        color: t.fill),
-                  ),
-                ],
+                            color: t.text))),
+                Text('${(running.progress * 100).round()}%',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: t.muted)),
               ]),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                    value: running.progress,
+                    minHeight: 7,
+                    backgroundColor: t.track,
+                    color: t.fill),
+              ),
+            ],
+          ]),
         )),
       ]),
     );
@@ -2241,63 +2264,65 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         Expanded(
           child: LayoutBuilder(builder: (context, c) {
             final inspectorW = (c.maxWidth * 0.30).clamp(260.0, 310.0);
-            return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: _previewArea()),
-                      const SizedBox(height: 11),
-                      ValueListenableBuilder<double>(
-                        valueListenable: posN,
-                        builder: (_, posV, __) => Row(children: [
-                          Text(fmtTime(posV),
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: t.muted)),
-                          Expanded(
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 8),
-                              child: SliderTheme(
-                                data: _sliderTheme,
-                                child: Slider(
-                                  min: 0,
-                                  max: math.max(duration, 0.1),
-                                  value: posV
-                                      .clamp(0.0, math.max(duration, 0.1))
-                                      .toDouble(),
-                                  onChanged: hasFile && !busy && !picking
-                                      ? (v) {
-                                          _stopPlay();
-                                          _seek(v);
-                                        }
-                                      : null,
+            return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: _previewArea()),
+                          const SizedBox(height: 11),
+                          ValueListenableBuilder<double>(
+                            valueListenable: posN,
+                            builder: (_, posV, __) => Row(children: [
+                              Text(fmtTime(posV),
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: t.muted)),
+                              Expanded(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 8),
+                                  child: SliderTheme(
+                                    data: _sliderTheme,
+                                    child: Slider(
+                                      min: 0,
+                                      max: math.max(duration, 0.1),
+                                      value: posV
+                                          .clamp(0.0, math.max(duration, 0.1))
+                                          .toDouble(),
+                                      onChanged: hasFile && !busy && !picking
+                                          ? (v) {
+                                              _stopPlay();
+                                              _seek(v);
+                                            }
+                                          : null,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
+                              Text(fmtTime(duration),
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: t.muted)),
+                            ]),
                           ),
-                          Text(fmtTime(duration),
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: t.muted)),
                         ]),
-                      ),
-                    ]),
-              ),
-              const SizedBox(width: 14),
-              Container(
-                width: inspectorW,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-                decoration: BoxDecoration(
-                    color: t.inspector,
-                    borderRadius: BorderRadius.circular(16)),
-                child: inspector,
-              ),
-            ]);
+                  ),
+                  const SizedBox(width: 14),
+                  Container(
+                    width: inspectorW,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 16),
+                    decoration: BoxDecoration(
+                        color: t.inspector,
+                        borderRadius: BorderRadius.circular(16)),
+                    child: inspector,
+                  ),
+                ]);
           }),
         ),
       ]),
@@ -2334,7 +2359,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           ]) ...[
             SizedBox(
               width: 64,
-              child: _chip(label, cropRatio == ratio,
+              child: _chip(
+                  label,
+                  cropRatio == ratio,
                   busy || picking
                       ? null
                       : () {
@@ -2352,7 +2379,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         Expanded(child: _cropCanvas()),
         const SizedBox(height: 12),
         _panel(Row(children: [
-          _pillBtn('Kiri', Icons.rotate_left,
+          _pillBtn(
+              'Kiri',
+              Icons.rotate_left,
               cropFile != null && !busy
                   ? () => setState(() {
                         cropRot = (cropRot + 3) % 4;
@@ -2360,9 +2389,12 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             cropForRatio(cropRatio, _cropDispW, _cropDispH);
                       })
                   : null,
-              small: true, width: 84),
+              small: true,
+              width: 84),
           const SizedBox(width: 8),
-          _pillBtn('Kanan', Icons.rotate_right,
+          _pillBtn(
+              'Kanan',
+              Icons.rotate_right,
               cropFile != null && !busy
                   ? () => setState(() {
                         cropRot = (cropRot + 1) % 4;
@@ -2370,13 +2402,17 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             cropForRatio(cropRatio, _cropDispW, _cropDispH);
                       })
                   : null,
-              small: true, width: 92),
+              small: true,
+              width: 92),
           const SizedBox(width: 8),
-          _pillBtn('Flip', Icons.flip,
+          _pillBtn(
+              'Flip',
+              Icons.flip,
               cropFile != null && !busy
                   ? () => setState(() => cropFlip = !cropFlip)
                   : null,
-              small: true, width: 84),
+              small: true,
+              width: 84),
           const Spacer(),
           SizedBox(
               width: 70,
@@ -2418,7 +2454,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                       fontWeight: FontWeight.w800,
                       color: t.text)),
               const SizedBox(height: 6),
-              Text('Klik buat buka gambar, drag & drop, atau ambil dari frame video',
+              Text(
+                  'Klik buat buka gambar, drag & drop, atau ambil dari frame video',
                   style: TextStyle(fontSize: 12, color: t.muted)),
             ]),
           ),
@@ -2462,8 +2499,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   final px = cropPixels(r, _cropDispW, _cropDispH);
                   return Stack(fit: StackFit.expand, children: [
                     Positioned.fill(
-                        child: CustomPaint(
-                            painter: _CropPainter(r, isDark))),
+                        child: CustomPaint(painter: _CropPainter(r, isDark))),
                     Positioned(
                       left: 0,
                       right: 0,
@@ -2507,8 +2543,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final nx = local.dx / w, ny = local.dy / h;
     final dx = delta.dx / w, dy = delta.dy / h;
     const tol = 0.06;
-    final nearL = (nx - r.x).abs() < tol, nearR = (nx - (r.x + r.w)).abs() < tol;
-    final nearT = (ny - r.y).abs() < tol, nearB = (ny - (r.y + r.h)).abs() < tol;
+    final nearL = (nx - r.x).abs() < tol,
+        nearR = (nx - (r.x + r.w)).abs() < tol;
+    final nearT = (ny - r.y).abs() < tol,
+        nearB = (ny - (r.y + r.h)).abs() < tol;
     double x = r.x, y = r.y, nw = r.w, nh = r.h;
     if (nearL || nearR || nearT || nearB) {
       if (nearL) {
@@ -2540,7 +2578,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       padding: const EdgeInsets.all(18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _pageHeader('Antrian', 'Job jalan + selesai sesi ini.',
-            action: _pillBtn('Hapus Selesai', Icons.cleaning_services_outlined,
+            action: _pillBtn(
+                'Hapus Selesai',
+                Icons.cleaning_services_outlined,
                 jobs.any((j) => j.status != 'jalan')
                     ? () {
                         jobs.removeWhere((j) => j.status != 'jalan');
@@ -2548,14 +2588,16 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         setState(() {});
                       }
                     : null,
-                small: true, width: 140)),
+                small: true,
+                width: 140)),
         const SizedBox(height: 12),
         Expanded(
           child: ValueListenableBuilder<int>(
             valueListenable: jobsN,
             builder: (_, __, ___) {
               if (jobs.isEmpty) {
-                return _panel(Text('Antrian kosong bang. Convert / potong dulu yak.',
+                return _panel(Text(
+                    'Antrian kosong bang. Convert / potong dulu yak.',
                     style: TextStyle(fontSize: 12, color: t.muted)));
               }
               return ListView.separated(
@@ -2564,10 +2606,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 itemBuilder: (_, i) {
                   final j = jobs[i];
                   final label = switch (j.status) {
-                    'jalan' => 'JALAN ${(j.progress * 100).round()}%',
-                    'selesai' => 'SELESAI',
-                    'batal' => 'BATAL',
-                    _ => 'GAGAL',
+                    'jalan' => 'Jalan ${(j.progress * 100).round()}%',
+                    'selesai' => 'Selesai',
+                    'batal' => 'Batal',
+                    _ => 'Gagal',
                   };
                   return _panel(Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2595,8 +2637,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                           const SizedBox(height: 8),
                           Align(
                             alignment: Alignment.centerRight,
-                            child: _pillBtn(
-                                'Batal', Icons.close, _cancelActive,
+                            child: _pillBtn('Batal', Icons.close, _cancelActive,
                                 small: true, width: 84),
                           ),
                         ],
@@ -2628,14 +2669,17 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       padding: const EdgeInsets.all(18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _pageHeader('Riwayat', 'Ekspor terakhir, kesimpen otomatis.',
-            action: _pillBtn('Hapus Riwayat', Icons.delete_outline,
+            action: _pillBtn(
+                'Hapus Riwayat',
+                Icons.delete_outline,
                 history.isEmpty
                     ? null
                     : () {
                         setState(() => history = []);
                         unawaited(_saveHistory());
                       },
-                small: true, width: 140)),
+                small: true,
+                width: 140)),
         const SizedBox(height: 12),
         Expanded(
           child: history.isEmpty
@@ -2741,8 +2785,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                   width: 34,
                                   decoration: BoxDecoration(
                                       border: Border(
-                                          right: BorderSide(
-                                              color: t.barBorder)))),
+                                          right:
+                                              BorderSide(color: t.barBorder)))),
                               Expanded(
                                 child: Padding(
                                   padding: const EdgeInsets.all(8),
@@ -2754,8 +2798,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                           Container(
                                             height: 6,
                                             width: 70.0 - k * 14,
-                                            margin:
-                                                const EdgeInsets.only(bottom: 6),
+                                            margin: const EdgeInsets.only(
+                                                bottom: 6),
                                             decoration: BoxDecoration(
                                                 color: mode == 'terang'
                                                     ? const Color(0xFFDDDDDD)
@@ -2863,7 +2907,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         style: TextStyle(fontSize: 11, color: t.muted)),
                   ]),
             ),
-            _chip('TERBARU', false, null),
+            _chip('Terbaru', false, null),
           ]),
         ])),
         const SizedBox(height: 12),
@@ -2913,37 +2957,43 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               ),
               clipBehavior: Clip.antiAlias,
               child: Stack(fit: StackFit.expand, children: [
-                if (previewBytes != null)
-                  Image.memory(previewBytes!,
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      cacheWidth: (w * MediaQuery.of(context).devicePixelRatio)
-                          .round()
-                          .clamp(320, 1280))
-                else
-                  Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Image.asset(
-                          isDark
-                              ? 'assets/conkframe-logo-white.png'
-                              : 'assets/conkframe-logo-black.png',
-                          width: 72,
-                          height: 72),
-                      const SizedBox(height: 8),
-                      Text(hasFile ? 'Memuat preview…' : 'Belum ada video',
-                          style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: t.text)),
-                      const SizedBox(height: 8),
-                      Text(
-                          hasFile
-                              ? 'Sebentar bang, frame lagi diambil'
-                              : 'Klik area ini buat pilih video\natau drag & drop file ke sini',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, color: t.muted)),
-                    ]),
-                  ),
+                ValueListenableBuilder<Uint8List?>(
+                  valueListenable: previewN,
+                  builder: (_, previewBytes, __) => previewBytes != null
+                      ? Image.memory(previewBytes,
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                          filterQuality: FilterQuality.medium,
+                          cacheWidth:
+                              (w * MediaQuery.of(context).devicePixelRatio)
+                                  .round()
+                                  .clamp(320, 1280))
+                      : Center(
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            Image.asset(
+                                isDark
+                                    ? 'assets/conkframe-logo-white.png'
+                                    : 'assets/conkframe-logo-black.png',
+                                width: 72,
+                                height: 72),
+                            const SizedBox(height: 8),
+                            Text(
+                                hasFile ? 'Memuat preview…' : 'Belum ada video',
+                                style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                    color: t.text)),
+                            const SizedBox(height: 8),
+                            Text(
+                                hasFile
+                                    ? 'Sebentar bang, frame lagi diambil'
+                                    : 'Klik area ini buat pilih video\natau drag & drop file ke sini',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 12, color: t.muted)),
+                          ]),
+                        ),
+                ),
                 if (hasFile)
                   Positioned(
                     left: 12,
@@ -3096,7 +3146,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     return Row(children: [
       Expanded(child: _timeBox(label, value)),
       const SizedBox(width: 7),
-      _pillBtn('Set Posisi', Icons.gps_fixed, onSet, small: true, width: 104),
+      _pillBtn('Set', Icons.gps_fixed, onSet, small: true, width: 84),
     ]);
   }
 
@@ -3129,7 +3179,11 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
   Widget _frameInspector() {
     final batchInfo = hasFile
         ? 'Sumber ${fmtDur(fps)} fps • efektif ${fmtNum(eff, 3)} dtk • '
-            '±$batchEst frame ${p.batchUnique ? 'unik' : '(duplikat boleh)'} • '
+            '±$batchEst frame ${switch (p.batchMode) {
+            'unik' => 'unik',
+            'interpolasi' => 'interpolasi',
+            _ => '(duplikat boleh)'
+          }} • '
             'estimasi ${_fmtBytes(_batchEstBytes)}'
         : 'Buka video dulu buat batch.';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -3211,30 +3265,31 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             ]),
             const SizedBox(height: 7),
             Row(children: [
-              Expanded(
-                child: _chip(
-                    'Frame unik',
-                    p.batchUnique,
-                    busy || picking
-                        ? null
-                        : () {
-                            setState(() => p.batchUnique = true);
-                            _savePrefs();
-                          }),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _chip(
-                    'Sesuai interval',
-                    !p.batchUnique,
-                    busy || picking
-                        ? null
-                        : () {
-                            setState(() => p.batchUnique = false);
-                            _savePrefs();
-                          }),
-              ),
+              for (final (i, (mode, label)) in [
+                ('unik', 'Frame unik'),
+                ('interval', 'Sesuai interval'),
+                ('interpolasi', 'Interpolasi'),
+              ].indexed) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: _chip(
+                      label,
+                      p.batchMode == mode,
+                      busy || picking
+                          ? null
+                          : () {
+                              setState(() => p.batchMode = mode);
+                              _savePrefs();
+                            }),
+                ),
+              ],
             ]),
+            if (p.batchMode == 'interpolasi') ...[
+              const SizedBox(height: 6),
+              Text(
+                  'Interpolasi: frame tengah dibikin dari tebakan gerakan, interval beneran asli tanpa duplikat. Prosesnya berat + bisa ada artefak di gerakan cepet.',
+                  style: TextStyle(fontSize: 11, color: t.warn, height: 1.4)),
+            ],
             const SizedBox(height: 10),
             _lab('RENTANG BATCH'),
             const SizedBox(height: 7),
@@ -3384,14 +3439,18 @@ class _CropPainter extends CustomPainter {
   const _CropPainter(this.r, this.dark);
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTWH(
-        r.x * size.width, r.y * size.height, r.w * size.width, r.h * size.height);
+    final rect = Rect.fromLTWH(r.x * size.width, r.y * size.height,
+        r.w * size.width, r.h * size.height);
     final dim = Paint()..color = Colors.black.withOpacity(0.45);
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, rect.top), dim);
     canvas.drawRect(
-        Rect.fromLTWH(0, rect.bottom, size.width, size.height - rect.bottom), dim);
+        Rect.fromLTWH(0, rect.bottom, size.width, size.height - rect.bottom),
+        dim);
     canvas.drawRect(Rect.fromLTWH(0, rect.top, rect.left, rect.height), dim);
-    canvas.drawRect(Rect.fromLTWH(rect.right, rect.top, size.width - rect.right, rect.height), dim);
+    canvas.drawRect(
+        Rect.fromLTWH(
+            rect.right, rect.top, size.width - rect.right, rect.height),
+        dim);
     final line = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.stroke
@@ -3411,10 +3470,17 @@ class _CropPainter extends CustomPainter {
       ..color = const Color(0xFF111111)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    for (final c in [rect.topLeft, rect.topRight, rect.bottomLeft, rect.bottomRight]) {
+    for (final c in [
+      rect.topLeft,
+      rect.topRight,
+      rect.bottomLeft,
+      rect.bottomRight
+    ]) {
       final hr = Rect.fromCenter(center: c, width: 16, height: 16);
-      canvas.drawRRect(RRect.fromRectAndRadius(hr, const Radius.circular(4)), handleFill);
-      canvas.drawRRect(RRect.fromRectAndRadius(hr, const Radius.circular(4)), handleBorder);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(hr, const Radius.circular(4)), handleFill);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(hr, const Radius.circular(4)), handleBorder);
     }
   }
 

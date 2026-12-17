@@ -2,7 +2,7 @@
 ; v0.4.3: pindah dari Program Files ke {localappdata}\Programs\ConkFrame
 ; biar drag & drop ora ke-block UIPI dan update ora minta admin terus.
 #define AppName "ConkFrame"
-#define AppVersion "0.5.4"
+#define AppVersion "0.5.5"
 #define AppPublisher "Conk Labs"
 #define AppExeName "ConkFrame.exe"
 #define SourceDir "..\build\windows\x64\runner\Release"

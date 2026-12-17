@@ -20,6 +20,34 @@ void main() {
       expect(batchEstimate(0, 0.1), 0);
       expect(batchEstimate(0.04, 5), 1);
     });
+    test('batch mode interpolasi filter + estimasi', () {
+      // 8fps sumber, interval 0,1: unik 248, interpolasi 310 frame asli.
+      expect(effIntervalMode(0.1, 8, 'unik'), 0.125);
+      expect(effIntervalMode(0.1, 8, 'interpolasi'), 0.1);
+      expect(batchEstimate(30.93, effIntervalMode(0.1, 8, 'interpolasi')), 310);
+      final f = batchModeFilter('interpolasi', 0.1, 8);
+      expect(f, contains('minterpolate=fps=10.000000'));
+      expect(f, contains('mi_mode=mci'));
+      expect(f, contains('mc_mode=aobmc'));
+      expect(f, contains('me_mode=bidir'));
+      expect(f, contains('vsbmc=1'));
+      expect(f, contains('eof_action=pass'));
+      // Target di bawah fps sumber: ora perlu sintesis.
+      expect(batchModeFilter('interpolasi', 0.5, 30),
+          'fps=2.000000:round=near:eof_action=pass');
+      expect(batchModeFilter('unik', 0.1, 8),
+          'fps=8.000000:round=near:eof_action=pass');
+      expect(batchModeFilter('interval', 0.1, 8),
+          'fps=10.000000:round=near:eof_action=pass');
+      // Prefs: migrasi legacy + mode baru kesimpen.
+      expect(parsePrefs({'batchUnique': false}, 'x').batchMode, 'interval');
+      expect(parsePrefs({'batchMode': 'interpolasi'}, 'x').batchMode,
+          'interpolasi');
+      expect(parsePrefs({'batchMode': 'ngawur'}, 'x').batchMode, 'unik');
+      final pj = prefsToJson(Prefs()..batchMode = 'interpolasi');
+      expect(pj['batchMode'], 'interpolasi');
+      expect(pj['batchUnique'], isFalse);
+    });
     test('quality mapping sane', () {
       expect(qualityToQ(100), 2);
       expect(qualityToQ(95), 3);
@@ -159,13 +187,20 @@ Input #0, matroska,webm, from 'x.mkv':
       expect(px.y + px.h, lessThanOrEqualTo(1080));
       final sq = cropPixels(cropForRatio(1, 800, 600), 800, 600);
       expect(sq.w, sq.h);
-      final clamped = cropPixels(const CropRect(0.95, 0.95, 0.5, 0.5), 100, 100);
+      final clamped =
+          cropPixels(const CropRect(0.95, 0.95, 0.5, 0.5), 100, 100);
       expect(clamped.x + clamped.w, lessThanOrEqualTo(100));
       expect(clamped.w, greaterThanOrEqualTo(2));
     });
     test('history parse tahan rusak', () {
       final h = parseHistory([
-        {'ts': 1, 'kind': 'Convert', 'input': 'a.mp4', 'output': 'o', 'status': 'selesai'},
+        {
+          'ts': 1,
+          'kind': 'Convert',
+          'input': 'a.mp4',
+          'output': 'o',
+          'status': 'selesai'
+        },
         {'rusak': true},
         'bukan map',
         {'ts': 2, 'kind': 'Potong Video', 'input': 'b.mp4'},
@@ -184,8 +219,13 @@ Input #0, matroska,webm, from 'x.mkv':
     await tester.pumpWidget(const ConkFrameApp());
     expect(find.text('ConkFrame'), findsOneWidget);
     for (final label in [
-      'Beranda', 'Convert MP4→PNG', 'Potong Video', 'Potong Gambar',
-      'Antrian', 'Riwayat', 'Pengaturan'
+      'Beranda',
+      'Convert MP4→PNG',
+      'Potong Video',
+      'Potong Gambar',
+      'Antrian',
+      'Riwayat',
+      'Pengaturan'
     ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
@@ -236,13 +276,11 @@ Input #0, matroska,webm, from 'x.mkv':
       ..createSync();
     File('${partial.path}/frame-0001.png').writeAsStringSync('baru');
     File('${partial.path}/frame-0002.png').writeAsStringSync('baru2');
-    final out = await renameToUnique(
-        partial.path, tmp.path, 'VID-frames-unik',
+    final out = await renameToUnique(partial.path, tmp.path, 'VID-frames-unik',
         isDir: true, sep: Platform.pathSeparator);
     final sep = Platform.pathSeparator;
     expect(out, '${tmp.path}${sep}VID-frames-unik (2)');
-    expect(
-        File('$out${sep}frame-0002.png').readAsStringSync(), 'baru2');
+    expect(File('$out${sep}frame-0002.png').readAsStringSync(), 'baru2');
     expect(File('${existing.path}/frame-0001.png').readAsStringSync(), 'lama');
     expect(partial.existsSync(), isFalse);
   });
@@ -253,11 +291,9 @@ Input #0, matroska,webm, from 'x.mkv':
     File('${tmp.path}/video-potong.mp4').writeAsStringSync('lama');
     final partial = File('${tmp.path}/video-potong.partial.mp4')
       ..writeAsStringSync('baru');
-    final out = await renameToUnique(
-        partial.path, tmp.path, 'video-potong.mp4',
+    final out = await renameToUnique(partial.path, tmp.path, 'video-potong.mp4',
         sep: Platform.pathSeparator);
-    expect(
-        out, '${tmp.path}${Platform.pathSeparator}video-potong (2).mp4');
+    expect(out, '${tmp.path}${Platform.pathSeparator}video-potong (2).mp4');
     expect(File(out).readAsStringSync(), 'baru');
     expect(File('${tmp.path}/video-potong.mp4').readAsStringSync(), 'lama');
   });
