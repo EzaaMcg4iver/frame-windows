@@ -1,0 +1,87 @@
+name: Build ConkFrame Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate logo/icon + download font Inter
+        shell: pwsh
+        run: |
+          pip install pillow
+          python tool/make_assets.py
+          New-Item -ItemType Directory -Force assets\fonts | Out-Null
+          Invoke-WebRequest 'https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf' -OutFile 'assets\fonts\InterVariable.ttf'
+
+      - name: Flutter config + pub get
+        run: |
+          flutter config --enable-windows-desktop
+          flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Download ffmpeg (essentials) + taruh sebelahan exe
+        shell: pwsh
+        run: |
+          $url = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
+          Invoke-WebRequest $url -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract
+          $ff = Get-ChildItem ffmpeg-extract -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          $lic = Get-ChildItem ffmpeg-extract -Recurse -Filter LICENSE | Select-Object -First 1
+          $rel = 'build\windows\x64\runner\Release'
+          Copy-Item $ff.FullName "$rel\ffmpeg.exe"
+          if ($lic) { Copy-Item $lic.FullName "$rel\LICENSE-ffmpeg.txt" }
+          Get-ChildItem $rel
+
+      - name: Zip portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path 'build\windows\x64\runner\Release\*' -DestinationPath 'dist\ConkFrame-v0.4.0-win64.zip' -Force
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\ConkFrame.iss
+          Get-ChildItem dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConkFrame-v0.4.0-windows
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Release (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
