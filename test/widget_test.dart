@@ -97,6 +97,9 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'VID-20261007-WA0060.mp4':
           {'quality': '95', 'interval': 999, 'dark': true, 'gpuMode': 'x'},
           r'C:\out');
       expect(p.dark, isTrue);
+      expect(p.themeMode, 'gelap'); // migrasi legacy dark
+      expect(parsePrefs({'themeMode': 'sistem'}, 'x').themeMode, 'sistem');
+      expect(parsePrefs({'themeMode': 'x'}, 'x').themeMode, 'terang');
       expect(p.quality, 95);
       expect(p.interval, 0.1);
       expect(p.gpuMode, 'auto');
@@ -105,20 +108,59 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'VID-20261007-WA0060.mp4':
       expect(p2.interval, 0.5);
       expect(p2.batchUnique, isFalse);
     });
+    test('crop ratio + pixels', () {
+      final r = cropForRatio(4 / 5, 1920, 1080);
+      final px = cropPixels(r, 1920, 1080);
+      expect(px.w / px.h, closeTo(4 / 5, 0.01));
+      expect(px.x + px.w, lessThanOrEqualTo(1920));
+      expect(px.y + px.h, lessThanOrEqualTo(1080));
+      final sq = cropPixels(cropForRatio(1, 800, 600), 800, 600);
+      expect(sq.w, sq.h);
+      final clamped = cropPixels(const CropRect(0.95, 0.95, 0.5, 0.5), 100, 100);
+      expect(clamped.x + clamped.w, lessThanOrEqualTo(100));
+      expect(clamped.w, greaterThanOrEqualTo(2));
+    });
+    test('history parse tahan rusak', () {
+      final h = parseHistory([
+        {'ts': 1, 'kind': 'Convert', 'input': 'a.mp4', 'output': 'o', 'status': 'selesai'},
+        {'rusak': true},
+        'bukan map',
+        {'ts': 2, 'kind': 'Potong Video', 'input': 'b.mp4'},
+      ]);
+      expect(h.length, 2);
+      expect(h.first.kind, 'Convert');
+      expect(h.last.status, 'selesai');
+      expect(parseHistory('x'), isEmpty);
+    });
   });
 
-  testWidgets('topbar + inspector tampil', (tester) async {
+  testWidgets('sidebar 7 page + navigasi', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const ConkFrameApp());
     expect(find.text('ConkFrame'), findsOneWidget);
-    expect(find.text('Buka Video'), findsOneWidget);
-    expect(find.text('Frame'), findsOneWidget);
-    expect(find.text('Potong'), findsOneWidget);
+    for (final label in [
+      'Beranda', 'Convert MP4→PNG', 'Potong Video', 'Potong Gambar',
+      'Antrian', 'Riwayat', 'Pengaturan'
+    ]) {
+      expect(find.text(label), findsWidgets, reason: label);
+    }
+    await tester.tap(find.text('Convert MP4→PNG').first);
+    await tester.pump();
+    expect(find.text('Convert MP4 ke PNG'), findsOneWidget);
     expect(find.text('Simpan Frame'), findsOneWidget);
     expect(find.text('Ambil Batch'), findsOneWidget);
     expect(find.text('Frame unik'), findsOneWidget);
+    await tester.tap(find.text('Potong Gambar').first);
+    await tester.pump();
+    expect(find.text('Buka Gambar'), findsOneWidget);
+    expect(find.text('4:5'), findsOneWidget);
+    await tester.tap(find.text('Pengaturan').first);
+    await tester.pump();
+    expect(find.text('Simple aja, tema doang yang utama.'), findsOneWidget);
+    expect(find.textContaining('Terang'), findsWidgets);
+    expect(find.text('Sistem'), findsOneWidget);
   });
 
   testWidgets('text scaling 200%', (tester) async {

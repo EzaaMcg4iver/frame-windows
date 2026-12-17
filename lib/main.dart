@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 
-const kVersion = '0.4.4';
+const kVersion = '0.5.0';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -84,6 +84,13 @@ class T {
   Color get warn => dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
 }
 
+class Job {
+  final String kind, input;
+  String output = '', status = 'jalan';
+  double progress = 0;
+  Job(this.kind, this.input);
+}
+
 class HomePage extends StatefulWidget {
   final String? initialFile;
   const HomePage({super.key, this.initialFile});
@@ -94,6 +101,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   static const _dropChannel = MethodChannel('conkframe/drop');
   static const _windowChannel = MethodChannel('conkframe/window');
+  static const _imageExts = ['png', 'jpg', 'jpeg', 'webp', 'bmp'];
   static const _videoExts = [
     'mp4',
     'mov',
@@ -110,7 +118,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ];
 
   Prefs p = Prefs();
-  int menu = 0;
+  int page = 0; // 0 Beranda 1 Convert 2 Potong Video 3 Potong Gambar 4 Antrian 5 Riwayat 6 Pengaturan
+  final jobs = <Job>[];
+  final jobsN = ValueNotifier<int>(0);
+  List<HistoryEntry> history = [];
+  // Potong Gambar
+  String? cropFile;
+  Uint8List? cropBytes;
+  int cropImgW = 0, cropImgH = 0;
+  final cropRectN = ValueNotifier<CropRect>(CropRect.full);
+  double? cropRatio = 4 / 5;
+  int cropRot = 0; // quarter turns clockwise
+  bool cropFlip = false, cropPng = true;
+  double cropQuality = 95;
   String? file;
   String fileName = '';
   ProbeInfo? probe;
@@ -137,7 +157,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _probeCache = <String, ProbeInfo>{};
   final _rand = math.Random();
 
-  T get t => T(p.dark);
+  bool get isDark => p.themeMode == 'gelap' ||
+      (p.themeMode == 'sistem' &&
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark);
+  T get t => T(isDark);
   bool get hasFile => file != null && probe != null;
   double get duration => probe?.duration ?? 0;
   double get fps => probe?.fps ?? 0;
@@ -210,20 +234,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return;
       }
       for (final path in paths) {
-        if (_videoExts.contains(path.split('.').last.toLowerCase())) {
+        final ext = path.split('.').last.toLowerCase();
+        if (_videoExts.contains(ext)) {
+          setState(() => page = 1);
           _loadPath(path);
           return;
         }
+        if (_imageExts.contains(ext)) {
+          setState(() => page = 3);
+          _loadCropImage(path);
+          return;
+        }
       }
-      _setStatus('File yang di-drop bukan video yang didukung bang.');
+      _setStatus('File yang di-drop bukan video/gambar yang didukung bang.');
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _syncTitlebar();
       unawaited(_startupChecks());
       unawaited(_cleanupTempPreviews());
+      unawaited(_loadHistory());
       final init = widget.initialFile;
-      if (init != null) _loadPath(init);
+      if (init != null) {
+        if (_imageExts.contains(init.split('.').last.toLowerCase())) {
+          page = 3;
+          _loadCropImage(init);
+        } else {
+          page = 1;
+          _loadPath(init);
+        }
+      }
     });
+  }
+
+  @override
+  @override
+  void didChangePlatformBrightness() {
+    if (p.themeMode == 'sistem' && mounted) {
+      setState(() {});
+      _syncTitlebar();
+    }
   }
 
   @override
@@ -246,11 +295,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _focusNode.dispose();
     posN.dispose();
     progressN.dispose();
+    jobsN.dispose();
+    cropRectN.dispose();
     super.dispose();
   }
 
   void _syncTitlebar() {
-    _windowChannel.invokeMethod('setDark', p.dark).catchError((_) => null);
+    _windowChannel.invokeMethod('setDark', isDark).catchError((_) => null);
   }
 
   Future<void> _startupChecks() async {
@@ -291,7 +342,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final theme = File('${_prefsDir.path}${Platform.pathSeparator}theme.txt')
           .readAsStringSync()
           .trim();
-      p.dark = theme == 'gelap';
+      p.themeMode = theme == 'gelap' ? 'gelap' : 'terang';
     } catch (_) {}
   }
 
@@ -442,6 +493,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (now.difference(_lastProgressUi).inMilliseconds >= 250) {
             _lastProgressUi = now;
             progressN.value = (sec / totalSec).clamp(0, 1);
+            final running = jobs.where((j) => j.status == 'jalan').firstOrNull;
+            if (running != null) {
+              running.progress = progressN.value!;
+              jobsN.value++;
+            }
             if (mounted) {
               setState(
                   () => status = '$label ${(progressN.value! * 100).round()}%');
@@ -568,7 +624,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   // ---------- picker PowerShell ----------
-  Future<String?> _pick(bool folder) async {
+  Future<String?> _pick(String kind) async { // video|gambar|folder
+    final folder = kind == 'folder';
     if (!Platform.isWindows || picking || busy) return null;
     setState(() => picking = true);
     final init =
@@ -592,8 +649,8 @@ $owner = New-Object System.Windows.Forms.Form
 $owner.TopMost = $true; $owner.ShowInTaskbar = $false
 $owner.WindowState = 'Minimized'; $owner.Show(); $owner.Hide()
 $d = New-Object System.Windows.Forms.OpenFileDialog
-$d.Title = 'Buka Video'
-$d.Filter = 'Video|*.mp4;*.mov;*.mkv;*.webm;*.avi;*.m4v;*.ts;*.m2ts;*.wmv;*.flv;*.mpg;*.mpeg|Semua file|*.*'
+$d.Title = $env:CF_TITLE
+$d.Filter = $env:CF_FILTER
 if ($env:CF_INIT -and (Test-Path -LiteralPath $env:CF_INIT)) { $d.InitialDirectory = $env:CF_INIT }
 if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else { [Console]::Out.Write('__CANCEL__') }
 ''';
@@ -602,13 +659,19 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       proc = await Process.start(
         _powershell,
         ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-Command', script],
-        environment: {'CF_INIT': init},
+        environment: {
+          'CF_INIT': init,
+          'CF_TITLE': kind == 'gambar' ? 'Buka Gambar' : 'Buka Video',
+          'CF_FILTER': kind == 'gambar'
+              ? 'Gambar|*.png;*.jpg;*.jpeg;*.webp;*.bmp|Semua file|*.*'
+              : 'Video|*.mp4;*.mov;*.mkv;*.webm;*.avi;*.m4v;*.ts;*.m2ts;*.wmv;*.flv;*.mpg;*.mpeg|Semua file|*.*',
+        },
       );
       final outF = proc.stdout.transform(utf8.decoder).join();
       final code = await proc.exitCode.timeout(const Duration(minutes: 5));
       final out = (await outF).trim();
       if (code != 0) {
-        _setStatus('Dialog ${folder ? 'folder' : 'file'} gagal dibuka.');
+        _setStatus('Dialog $kind gagal dibuka.');
         return null;
       }
       return (out.isEmpty || out == '__CANCEL__') ? null : out;
@@ -626,13 +689,13 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   Future<void> _openFile() async {
     if (busy || picking) return;
-    final picked = await _pick(false);
+    final picked = await _pick('video');
     if (picked != null && !busy && mounted) _loadPath(picked);
   }
 
   Future<void> _changeFolder() async {
     if (busy || picking) return;
-    final picked = await _pick(true);
+    final picked = await _pick('folder');
     if (picked != null && !busy && mounted) {
       setState(() => p.outDir = picked);
       _savePrefs();
@@ -908,6 +971,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final snapPng = p.formatPng, snapQ = qualityToQ(p.quality);
     final snapOut = p.outDir, snapStem = _stem;
     final at = math.min(pos, math.max(0.0, duration - 0.05));
+    final job = _startJob('Simpan Frame', fileName);
     setState(() {
       busy = true;
       status = 'Menyimpan frame ${snapPng ? 'PNG' : 'JPG'}…';
@@ -969,6 +1033,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       }
       await _validateFile(partial, 'Simpan frame');
       await File(_long(partial)).rename(_long(out));
+      _finishJob(job, 'selesai', out);
       _setStatus('Frame kesimpan: $out');
     } catch (e) {
       var note = '';
@@ -976,6 +1041,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         note = ' File parsial gagal dihapus: $partial';
       }
       if (out != null) await _deleteQuiet(out);
+      _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus('Gagal simpan frame: ${_friendlyError(e)}$note');
     } finally {
       if (mounted) setState(() => busy = false);
@@ -1016,6 +1082,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final snapStart = batchStart, snapEnd = batchEnd;
     final snapEff = eff, snapUnique = p.batchUnique;
     final snapEstBytes = _batchEstBytes;
+    final job = _startJob('Convert MP4 ke ${snapPng ? 'PNG' : 'JPG'}', fileName);
     setState(() {
       busy = true;
       status = 'Mengambil ±$count frame… 0%';
@@ -1106,6 +1173,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         throw 'Batch gagal: 0 frame kebentuk (rentang/interval ora kena frame).';
       }
       await Directory(_long(partialDir)).rename(_long(finalDir));
+      _finishJob(job, 'selesai', finalDir);
       _setStatus('Batch kesimpan $files frame di: $finalDir');
     } catch (e) {
       var note = '';
@@ -1113,6 +1181,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         note = ' Folder parsial gagal dihapus: $partialDir';
       }
       if (finalDir != null) await _deleteQuiet(finalDir, dir: true);
+      _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus(_cancelled
           ? 'Batch dibatalkan, folder parsial dihapus.$note'
           : 'Gagal batch: ${_friendlyError(e)}$note');
@@ -1136,6 +1205,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final snapFast = p.cutFast, snapOut = p.outDir, snapStem = _stem;
     final snapStart = cutStart, snapEnd = cutEnd;
     final snapGpu = p.cutGpu && qsvEncode && gpuUsable;
+    final job = _startJob('Potong Video', fileName);
     setState(() {
       busy = true;
       status =
@@ -1270,6 +1340,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       }
       await _validateCut(partial, snapEnd - snapStart);
       await File(_long(partial)).rename(_long(out));
+      _finishJob(job, 'selesai', out);
       _setStatus('Video kepotong: $out');
     } catch (e) {
       var note = '';
@@ -1277,6 +1348,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         note = ' File parsial gagal dihapus: $partial';
       }
       if (out != null) await _deleteQuiet(out);
+      _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus(_cancelled
           ? 'Potong dibatalkan, file parsial dihapus.$note'
           : 'Gagal potong: ${_friendlyError(e)}$note');
@@ -1285,6 +1357,208 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         setState(() => busy = false);
         progressN.value = null;
       }
+    }
+  }
+
+  // ---------- antrian + riwayat ----------
+  Job _startJob(String kind, String input) {
+    final j = Job(kind, input);
+    jobs.insert(0, j);
+    if (jobs.length > 50) jobs.removeRange(50, jobs.length);
+    jobsN.value++;
+    return j;
+  }
+
+  void _finishJob(Job j, String status, String output) {
+    j.status = status;
+    j.output = output;
+    j.progress = status == 'selesai' ? 1 : j.progress;
+    jobsN.value++;
+    history.insert(
+        0,
+        HistoryEntry(DateTime.now().millisecondsSinceEpoch, j.kind, j.input,
+            output, status));
+    if (history.length > 100) history = history.take(100).toList();
+    unawaited(_saveHistory());
+    if (mounted) setState(() {});
+  }
+
+  File get _historyFile =>
+      File('${_prefsDir.path}${Platform.pathSeparator}history.json');
+
+  Future<void> _loadHistory() async {
+    try {
+      final f = _historyFile;
+      if (await f.exists() && await f.length() < 262144) {
+        history = parseHistory(jsonDecode(await f.readAsString()));
+        if (mounted) setState(() {});
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveHistory() async {
+    try {
+      await _prefsDir.create(recursive: true);
+      final tmp = File('${_historyFile.path}.tmp-$pid');
+      await tmp.writeAsString(
+          jsonEncode(history.map((e) => e.toJson()).toList()),
+          flush: true);
+      await tmp.rename(_historyFile.path);
+    } catch (_) {}
+  }
+
+  Future<void> _openFolderOf(String path) async {
+    try {
+      final dir = Directory(path).existsSync()
+          ? path
+          : File(path).parent.path;
+      await _ensureOutDir(dir);
+      await Process.start(_explorer, [dir]);
+    } catch (e) {
+      _setStatus('Folder ora bisa dibuka: ${_friendlyError(e)}');
+    }
+  }
+
+  // ---------- potong gambar ----------
+  Future<void> _openCropImage() async {
+    if (busy || picking) return;
+    final picked = await _pick('gambar');
+    if (picked != null && !busy && mounted) _loadCropImage(picked);
+  }
+
+  Future<void> _loadCropImage(String path) async {
+    if (busy || picking) return;
+    if (!File(_long(path)).existsSync()) {
+      _setStatus('Gambar ora ketemu: $path');
+      return;
+    }
+    setState(() {
+      busy = true;
+      status = 'Membaca gambar…';
+    });
+    try {
+      final bytes = await File(_long(path)).readAsBytes();
+      final codec = await decodeImageFromList(bytes);
+      if (!mounted) return;
+      setState(() {
+        cropFile = path;
+        cropBytes = bytes;
+        cropImgW = codec.width;
+        cropImgH = codec.height;
+        cropRot = 0;
+        cropFlip = false;
+        busy = false;
+        status = 'Gambar kebuka. Tarik kotak crop-nya bang.';
+      });
+      cropRectN.value = cropForRatio(cropRatio, cropImgW, cropImgH);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          status = 'Gagal baca gambar: ${_friendlyError(e)}';
+        });
+      }
+    }
+  }
+
+  Future<void> _cropFromFrame() async {
+    final f = file, pr = probe;
+    if (f == null || pr == null || busy || picking) return;
+    _stopPlay();
+    setState(() {
+      busy = true;
+      status = 'Mengambil frame buat crop…';
+    });
+    try {
+      await _ensureOutDir(p.outDir);
+      final tmp =
+          '${Directory.systemTemp.path}${Platform.pathSeparator}conkframe-crop-$pid-${_rand.nextInt(1 << 30)}.png';
+      final at = math.min(pos, math.max(0.0, duration - 0.05));
+      await _ffmpegOk(
+          (hw) => [
+                '-hide_banner', '-loglevel', 'error',
+                if (hw) ..._hwArgs,
+                '-threads', '6',
+                '-ss', (at + pr.startOffset).toStringAsFixed(3),
+                '-i', _long(f),
+                '-map', '0:${pr.streamIndex}',
+                '-frames:v', '1',
+                if (_imageFilter(png: true).isNotEmpty) ...[
+                  '-vf', _imageFilter(png: true).join(',')
+                ],
+                '-y', tmp,
+              ],
+          timeout: const Duration(seconds: 60));
+      await _validateFile(tmp, 'Ambil frame');
+      if (mounted) setState(() => busy = false);
+      await _loadCropImage(tmp);
+      if (mounted) setState(() => page = 3);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          status = 'Gagal ambil frame: ${_friendlyError(e)}';
+        });
+      }
+    }
+  }
+
+  int get _cropDispW => cropRot.isOdd ? cropImgH : cropImgW;
+  int get _cropDispH => cropRot.isOdd ? cropImgW : cropImgH;
+
+  Future<void> _saveCrop() async {
+    final src = cropFile;
+    if (src == null || cropImgW == 0 || busy || picking) return;
+    final rect = cropRectN.value;
+    final px = cropPixels(rect, _cropDispW, _cropDispH);
+    final snapPng = cropPng, snapQ = qualityToQ(cropQuality);
+    final snapOut = p.outDir;
+    final stem = sanitizeStem(src
+        .split(Platform.pathSeparator)
+        .last
+        .replaceAll(RegExp(r'\.[^.]+$'), ''));
+    final job = _startJob('Potong Gambar', src.split(Platform.pathSeparator).last);
+    setState(() {
+      busy = true;
+      status = 'Memotong gambar ${px.w}×${px.h}…';
+    });
+    _cancelled = false;
+    String? partial, out;
+    try {
+      await _ensureOutDir(snapOut);
+      final ext = snapPng ? 'png' : 'jpg';
+      out = _claimFile(snapOut, '$stem-crop-${px.w}x${px.h}', ext);
+      partial = '$out.partial.$ext';
+      final vf = [
+        if (cropRot == 1) 'transpose=1',
+        if (cropRot == 2) 'hflip,vflip',
+        if (cropRot == 3) 'transpose=2',
+        if (cropFlip) 'hflip',
+        'crop=${px.w}:${px.h}:${px.x}:${px.y}',
+      ].join(',');
+      await _ffmpegOk(
+          (hw) => [
+                '-hide_banner', '-loglevel', 'error',
+                '-threads', '6',
+                '-i', _long(src),
+                '-frames:v', '1',
+                '-vf', vf,
+                if (snapPng && p.pngFast) ...['-compression_level', '1'],
+                if (!snapPng) ...['-q:v', '$snapQ'],
+                '-y', _long(partial!),
+              ],
+          timeout: const Duration(seconds: 60));
+      await _validateFile(partial, 'Potong gambar');
+      await File(_long(partial)).rename(_long(out));
+      _finishJob(job, 'selesai', out);
+      _setStatus('Gambar kepotong: $out');
+    } catch (e) {
+      if (partial != null) await _deleteQuiet(partial);
+      if (out != null) await _deleteQuiet(out);
+      _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
+      _setStatus('Gagal potong gambar: ${_friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -1306,7 +1580,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             height: small ? 34 : 38,
             child: Material(
               color: !enabled
-                  ? (p.dark ? const Color(0xFF2B2B2B) : const Color(0xFFE7E7E7))
+                  ? (isDark ? const Color(0xFF2B2B2B) : const Color(0xFFE7E7E7))
                   : (primary ? t.activeBg : t.btn),
               shape: StadiumBorder(
                   side: primary
@@ -1381,78 +1655,6 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         ),
                       ]),
                 ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _miniTab(String label, IconData icon, int idx) {
-    final active = menu == idx;
-    return Expanded(
-      child: Semantics(
-        button: true,
-        selected: active,
-        label: label,
-        child: ExcludeSemantics(
-          child: Focus(
-            canRequestFocus: false,
-            child: Material(
-              color: active ? t.activeBg : Colors.transparent,
-              shape: const StadiumBorder(),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap:
-                    busy || picking ? null : () => setState(() => menu = idx),
-                child: SizedBox(
-                  height: 32,
-                  child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(icon,
-                            size: 15, color: active ? t.activeText : t.tabText),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(label,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: active ? t.activeText : t.tabText)),
-                        ),
-                      ]),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _circleBtn(IconData icon, VoidCallback? onTap, String tip) {
-    return Tooltip(
-      message: tip,
-      child: Semantics(
-        button: true,
-        enabled: onTap != null,
-        label: tip,
-        child: ExcludeSemantics(
-          child: Focus(
-            canRequestFocus: false,
-            child: Material(
-              color: t.iconBtn,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onTap,
-                child: SizedBox(
-                    width: 36,
-                    height: 36,
-                    child: Icon(icon,
-                        size: 18, color: onTap == null ? t.muted : t.text)),
               ),
             ),
           ),
@@ -1562,221 +1764,951 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       onKeyEvent: _onKey,
       child: Scaffold(
         backgroundColor: t.bg,
-        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            width: double.infinity,
-            height: 56,
-            decoration: BoxDecoration(
-                color: t.topbar,
-                border: Border(bottom: BorderSide(color: t.barBorder))),
-            padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
-            child: Row(children: [
-              Image.asset(
-                  p.dark
-                      ? 'assets/conkframe-logo-white.png'
-                      : 'assets/conkframe-logo-black.png',
-                  width: 28,
-                  height: 28),
-              const SizedBox(width: 7),
-              Text('ConkFrame',
-                  style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: t.text)),
-              const SizedBox(width: 10),
-              Container(width: 1, height: 20, color: t.divider),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Tooltip(
-                  message: hasFile ? '$fileName • $fileMeta' : 'Video ke foto',
-                  child: Text(
-                      hasFile
-                          ? '$fileName  •  ${probe!.dispW}×${probe!.dispH}'
-                          : 'Video ke foto',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: t.muted)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                _circleBtn(
-                    p.dark ? Icons.light_mode : Icons.dark_mode,
-                    busy || picking
-                        ? null
-                        : () {
-                            setState(() => p.dark = !p.dark);
-                            _savePrefs();
-                            _syncTitlebar();
-                          },
-                    p.dark ? 'Mode Terang' : 'Mode Gelap'),
-                const SizedBox(width: 8),
-                _pillBtn('Buka Video', Icons.file_upload_outlined,
-                    busy || picking ? null : _openFile,
-                    primary: true, width: 118),
-              ]),
-            ]),
-          ),
+        body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _sidebar(),
           Expanded(
-            child: LayoutBuilder(builder: (context, c) {
-              final inspectorW = (c.maxWidth * 0.27).clamp(260.0, 300.0);
-              return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(child: _previewArea()),
-                              const SizedBox(height: 11),
-                              ValueListenableBuilder<double>(
-                                valueListenable: posN,
-                                builder: (_, posV, __) => Row(children: [
-                                  Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(fmtTime(posV),
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: t.muted)),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 6,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8),
-                                      child: SliderTheme(
-                                        data: _sliderTheme,
-                                        child: Semantics(
-                                          label:
-                                              'Posisi video ${fmtTime(posV)}',
-                                          child: Slider(
-                                            min: 0,
-                                            max: math.max(duration, 0.1),
-                                            value: posV
-                                                .clamp(0.0,
-                                                    math.max(duration, 0.1))
-                                                .toDouble(),
-                                            onChanged:
-                                                hasFile && !busy && !picking
-                                                    ? (v) {
-                                                        _stopPlay();
-                                                        _seek(v);
-                                                      }
-                                                    : null,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Flexible(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerRight,
-                                      child: Text(fmtTime(duration),
-                                          textAlign: TextAlign.right,
-                                          style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: t.muted)),
-                                    ),
-                                  ),
-                                ]),
-                              ),
-                              const SizedBox(height: 11),
-                              Row(children: [
-                                Expanded(
-                                  child: Tooltip(
-                                    message: status,
-                                    child: SelectableText(
-                                        '${busy ? '⏳ ' : '● '}$status',
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                            fontSize: 11, color: t.muted)),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Tooltip(
-                                  message: 'Buka folder simpan: ${p.outDir}',
-                                  child: InkWell(
-                                    onTap: busy || picking
-                                        ? null
-                                        : () async {
-                                            try {
-                                              await _ensureOutDir(p.outDir);
-                                              await Process.start(
-                                                  _explorer, [p.outDir]);
-                                            } catch (e) {
-                                              _setStatus(
-                                                  'Folder ora bisa dibuka: ${_friendlyError(e)}');
-                                            }
-                                          },
-                                    child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text('·  ',
-                                              style: TextStyle(
-                                                  fontSize: 11,
-                                                  color: t.muted)),
-                                          Icon(Icons.folder_outlined,
-                                              size: 14, color: t.muted),
-                                          const SizedBox(width: 6),
-                                          ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                                maxWidth: 240),
-                                            child: Text(p.outDir,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: t.muted)),
-                                          ),
-                                        ]),
-                                  ),
-                                ),
-                              ]),
-                            ]),
-                      ),
-                    ),
-                    Container(
-                      width: inspectorW,
-                      margin: const EdgeInsets.fromLTRB(0, 14, 14, 14),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 16),
-                      decoration: BoxDecoration(
-                        color: t.inspector,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              height: 38,
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                  color: t.tabs,
-                                  borderRadius: BorderRadius.circular(19)),
-                              child: Row(children: [
-                                _miniTab('Frame', Icons.center_focus_weak, 0),
-                                const SizedBox(width: 2),
-                                _miniTab('Potong', Icons.content_cut, 1),
-                              ]),
-                            ),
-                            const SizedBox(height: 10),
-                            Expanded(
-                                child: menu == 0
-                                    ? _frameInspector()
-                                    : _cutInspector()),
-                          ]),
-                    ),
-                  ]);
-            }),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _pageBody()),
+                  _statusBar(),
+                ]),
           ),
         ]),
       ),
+    );
+  }
+
+  static const _nav = [
+    ('Beranda', Icons.home_outlined),
+    ('Convert MP4→PNG', Icons.image_outlined),
+    ('Potong Video', Icons.content_cut),
+    ('Potong Gambar', Icons.crop),
+    ('Antrian', Icons.queue_outlined),
+    ('Riwayat', Icons.history),
+    ('Pengaturan', Icons.settings_outlined),
+  ];
+
+  Widget _sidebar() {
+    return Container(
+      width: 196,
+      decoration: BoxDecoration(
+          color: t.topbar,
+          border: Border(right: BorderSide(color: t.barBorder))),
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Image.asset(
+              isDark
+                  ? 'assets/conkframe-logo-white.png'
+                  : 'assets/conkframe-logo-black.png',
+              width: 28,
+              height: 28),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text('ConkFrame',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800, color: t.text)),
+          ),
+        ]),
+        const SizedBox(height: 18),
+        for (final (i, (label, icon)) in _nav.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Semantics(
+              button: true,
+              selected: page == i,
+              label: label,
+              child: ExcludeSemantics(
+                child: Focus(
+                  canRequestFocus: false,
+                  child: Material(
+                    color: page == i ? t.activeBg : Colors.transparent,
+                    borderRadius: BorderRadius.circular(9),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(9),
+                      onTap: () {
+                        _stopPlay();
+                        setState(() => page = i);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        child: Row(children: [
+                          Icon(icon,
+                              size: 16,
+                              color: page == i ? t.activeText : t.tabText),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(label,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: page == i
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color:
+                                        page == i ? t.activeText : t.tabText)),
+                          ),
+                          if (i == 4 && jobs.any((j) => j.status == 'jalan'))
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                  color: page == i ? t.activeText : t.fill,
+                                  shape: BoxShape.circle),
+                            ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        const Spacer(),
+        Container(height: 1, color: t.divider),
+        const SizedBox(height: 8),
+        Text(
+            '${isDark ? '☾ Gelap' : '☀ Terang'} · v$kVersion',
+            style: TextStyle(fontSize: 11, color: t.muted)),
+      ]),
+    );
+  }
+
+  Widget _statusBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+      decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: t.barBorder))),
+      child: Row(children: [
+        Expanded(
+          child: Tooltip(
+            message: status,
+            child: SelectableText('${busy ? '⏳ ' : '● '}$status',
+                maxLines: 1,
+                style: TextStyle(fontSize: 11, color: t.muted)),
+          ),
+        ),
+        const SizedBox(width: 6),
+        InkWell(
+          onTap: busy || picking ? null : () => _openFolderOf(p.outDir),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.folder_outlined, size: 14, color: t.muted),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 260),
+              child: Text(p.outDir,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: t.muted)),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _pageBody() {
+    // Lazy: cuma page aktif yang dibuild, state operasi tetap di parent.
+    return switch (page) {
+      0 => _berandaPage(),
+      1 => _videoWorkspace(
+          title: 'Convert MP4 ke PNG',
+          subtitle: hasFile
+              ? '$fileName · ${fmtDur(duration)} dtk · ${probe!.dispW}×${probe!.dispH} · ${fmtDur(fps)} fps'
+              : 'Convert video jadi frame PNG/JPG.',
+          inspector: _frameInspector()),
+      2 => _videoWorkspace(
+          title: 'Potong Video',
+          subtitle: hasFile
+              ? '$fileName · ${fmtDur(duration)} dtk · ${probe!.dispW}×${probe!.dispH}'
+              : 'Potong video presisi 0,1 detik.',
+          inspector: _cutInspector()),
+      3 => _cropPage(),
+      4 => _antrianPage(),
+      5 => _riwayatPage(),
+      _ => _pengaturanPage(),
+    };
+  }
+
+  Widget _pageHeader(String title, String subtitle, {Widget? action}) {
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                  color: t.text)),
+          const SizedBox(height: 2),
+          Text(subtitle,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: t.muted)),
+        ]),
+      ),
+      if (action != null) action,
+    ]);
+  }
+
+  Widget _panel(Widget child) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: t.inspector,
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: t.barBorder),
+        ),
+        child: child,
+      );
+
+  Widget _berandaPage() {
+    final done = history.where((e) => e.status == 'selesai').length;
+    final frames = history.where((e) => e.kind.startsWith('Convert')).length;
+    final cuts = history
+        .where((e) => e.kind == 'Potong Video' || e.kind == 'Potong Gambar')
+        .length;
+    final running = jobs.where((j) => j.status == 'jalan').firstOrNull;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _pageHeader('Beranda', 'Video ke foto, satset bang.',
+            action: _pillBtn('Buka Video', Icons.file_upload_outlined,
+                busy || picking ? null : _openFile,
+                primary: true, width: 128)),
+        const SizedBox(height: 14),
+        Row(children: [
+          for (final (v, l) in [
+            ('$done', 'Ekspor selesai'),
+            ('$frames', 'Convert MP4→PNG'),
+            ('$cuts', 'Potong video/gambar'),
+          ]) ...[
+            Expanded(
+                child: _panel(Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(v,
+                      style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: t.text)),
+                  Text(l, style: TextStyle(fontSize: 11, color: t.muted)),
+                ]))),
+            const SizedBox(width: 10),
+          ],
+        ]),
+        const SizedBox(height: 12),
+        _panel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _lab('VIDEO TERAKHIR'),
+          const SizedBox(height: 8),
+          Text(
+              hasFile
+                  ? '$fileName\n$fileMeta'
+                  : (history.isEmpty
+                      ? 'Belum ada video kebuka.'
+                      : history.first.input),
+              style: TextStyle(fontSize: 12, color: t.muted, height: 1.5)),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+                child: _pillBtn('Convert MP4 ke PNG', Icons.image_outlined,
+                    () => setState(() => page = 1),
+                    primary: true, small: true)),
+            const SizedBox(width: 8),
+            Expanded(
+                child: _pillBtn('Potong Video', Icons.content_cut,
+                    () => setState(() => page = 2),
+                    small: true)),
+            const SizedBox(width: 8),
+            Expanded(
+                child: _pillBtn('Potong Gambar', Icons.crop,
+                    () => setState(() => page = 3),
+                    small: true)),
+          ]),
+        ])),
+        const SizedBox(height: 12),
+        _panel(ValueListenableBuilder<int>(
+          valueListenable: jobsN,
+          builder: (_, __, ___) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _lab('ANTRIAN BERJALAN'),
+                const SizedBox(height: 8),
+                if (running == null)
+                  Text('Ora ada proses jalan.',
+                      style: TextStyle(fontSize: 12, color: t.muted))
+                else ...[
+                  Row(children: [
+                    Expanded(
+                        child: Text('${running.kind} — ${running.input}',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: t.text))),
+                    Text('${(running.progress * 100).round()}%',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: t.muted)),
+                  ]),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                        value: running.progress,
+                        minHeight: 7,
+                        backgroundColor: t.track,
+                        color: t.fill),
+                  ),
+                ],
+              ]),
+        )),
+      ]),
+    );
+  }
+
+  Widget _videoWorkspace(
+      {required String title,
+      required String subtitle,
+      required Widget inspector}) {
+    return Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _pageHeader(title, subtitle,
+            action: _pillBtn('Buka Video', Icons.file_upload_outlined,
+                busy || picking ? null : _openFile,
+                primary: true, width: 128)),
+        const SizedBox(height: 12),
+        Expanded(
+          child: LayoutBuilder(builder: (context, c) {
+            final inspectorW = (c.maxWidth * 0.30).clamp(260.0, 310.0);
+            return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: _previewArea()),
+                      const SizedBox(height: 11),
+                      ValueListenableBuilder<double>(
+                        valueListenable: posN,
+                        builder: (_, posV, __) => Row(children: [
+                          Text(fmtTime(posV),
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: t.muted)),
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              child: SliderTheme(
+                                data: _sliderTheme,
+                                child: Slider(
+                                  min: 0,
+                                  max: math.max(duration, 0.1),
+                                  value: posV
+                                      .clamp(0.0, math.max(duration, 0.1))
+                                      .toDouble(),
+                                  onChanged: hasFile && !busy && !picking
+                                      ? (v) {
+                                          _stopPlay();
+                                          _seek(v);
+                                        }
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Text(fmtTime(duration),
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: t.muted)),
+                        ]),
+                      ),
+                    ]),
+              ),
+              const SizedBox(width: 14),
+              Container(
+                width: inspectorW,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                decoration: BoxDecoration(
+                    color: t.inspector,
+                    borderRadius: BorderRadius.circular(16)),
+                child: inspector,
+              ),
+            ]);
+          }),
+        ),
+      ]),
+    );
+  }
+
+  Widget _cropPage() {
+    final name = cropFile?.split(Platform.pathSeparator).last;
+    return Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _pageHeader(
+            'Potong Gambar',
+            cropFile == null
+                ? 'Crop gambar / frame, rasio preset.'
+                : '$name · $cropImgW×$cropImgH',
+            action: Row(mainAxisSize: MainAxisSize.min, children: [
+              _pillBtn('Dari Frame Video', Icons.movie_outlined,
+                  hasFile && !busy && !picking ? _cropFromFrame : null,
+                  small: true, width: 150),
+              const SizedBox(width: 8),
+              _pillBtn('Buka Gambar', Icons.image_outlined,
+                  busy || picking ? null : _openCropImage,
+                  primary: true, small: true, width: 128),
+            ])),
+        const SizedBox(height: 12),
+        Row(children: [
+          for (final (label, ratio) in <(String, double?)>[
+            ('Bebas', null),
+            ('1:1', 1.0),
+            ('4:5', 4 / 5),
+            ('9:16', 9 / 16),
+            ('16:9', 16 / 9),
+          ]) ...[
+            SizedBox(
+              width: 64,
+              child: _chip(label, cropRatio == ratio,
+                  busy || picking
+                      ? null
+                      : () {
+                          setState(() => cropRatio = ratio);
+                          if (cropImgW > 0) {
+                            cropRectN.value =
+                                cropForRatio(ratio, _cropDispW, _cropDispH);
+                          }
+                        }),
+            ),
+            const SizedBox(width: 6),
+          ],
+        ]),
+        const SizedBox(height: 12),
+        Expanded(child: _cropCanvas()),
+        const SizedBox(height: 12),
+        _panel(Row(children: [
+          _pillBtn('Kiri', Icons.rotate_left,
+              cropFile != null && !busy
+                  ? () => setState(() {
+                        cropRot = (cropRot + 3) % 4;
+                        cropRectN.value =
+                            cropForRatio(cropRatio, _cropDispW, _cropDispH);
+                      })
+                  : null,
+              small: true, width: 84),
+          const SizedBox(width: 8),
+          _pillBtn('Kanan', Icons.rotate_right,
+              cropFile != null && !busy
+                  ? () => setState(() {
+                        cropRot = (cropRot + 1) % 4;
+                        cropRectN.value =
+                            cropForRatio(cropRatio, _cropDispW, _cropDispH);
+                      })
+                  : null,
+              small: true, width: 92),
+          const SizedBox(width: 8),
+          _pillBtn('Flip', Icons.flip,
+              cropFile != null && !busy
+                  ? () => setState(() => cropFlip = !cropFlip)
+                  : null,
+              small: true, width: 84),
+          const Spacer(),
+          SizedBox(
+              width: 70,
+              child: _chip('PNG', cropPng,
+                  busy ? null : () => setState(() => cropPng = true))),
+          const SizedBox(width: 6),
+          SizedBox(
+              width: 70,
+              child: _chip('JPG', !cropPng,
+                  busy ? null : () => setState(() => cropPng = false))),
+          const SizedBox(width: 10),
+          _pillBtn('Simpan', Icons.save_outlined,
+              cropFile != null && !busy && !picking ? _saveCrop : null,
+              primary: true, small: true, width: 104),
+        ])),
+      ]),
+    );
+  }
+
+  Widget _cropCanvas() {
+    if (cropBytes == null || cropImgW == 0) {
+      return GestureDetector(
+        onTap: busy || picking ? null : _openCropImage,
+        child: Container(
+          decoration: BoxDecoration(
+              color: t.emptyBg, borderRadius: BorderRadius.circular(14)),
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Image.asset(
+                  isDark
+                      ? 'assets/conkframe-logo-white.png'
+                      : 'assets/conkframe-logo-black.png',
+                  width: 64,
+                  height: 64),
+              const SizedBox(height: 8),
+              Text('Belum ada gambar',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: t.text)),
+              const SizedBox(height: 6),
+              Text('Klik buat buka gambar, drag & drop, atau ambil dari frame video',
+                  style: TextStyle(fontSize: 12, color: t.muted)),
+            ]),
+          ),
+        ),
+      );
+    }
+    final aspect = _cropDispW / _cropDispH;
+    return LayoutBuilder(builder: (context, c) {
+      double w = c.maxWidth, h = w / aspect;
+      if (h > c.maxHeight) {
+        h = c.maxHeight;
+        w = h * aspect;
+      }
+      return Center(
+        child: RepaintBoundary(
+          child: SizedBox(
+            width: w,
+            height: h,
+            child: Stack(fit: StackFit.expand, children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()
+                    ..scale(cropFlip ? -1.0 : 1.0, 1.0),
+                  child: RotatedBox(
+                    quarterTurns: cropRot,
+                    child: Image.memory(cropBytes!,
+                        fit: BoxFit.fill,
+                        gaplessPlayback: true,
+                        cacheWidth:
+                            (w * MediaQuery.of(context).devicePixelRatio)
+                                .round()
+                                .clamp(320, 1600)),
+                  ),
+                ),
+              ),
+              ValueListenableBuilder<CropRect>(
+                valueListenable: cropRectN,
+                builder: (_, r, __) {
+                  final px = cropPixels(r, _cropDispW, _cropDispH);
+                  return Stack(fit: StackFit.expand, children: [
+                    Positioned.fill(
+                        child: CustomPaint(
+                            painter: _CropPainter(r, isDark))),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 10,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 11, vertical: 4),
+                          decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.8),
+                              borderRadius: BorderRadius.circular(999)),
+                          child: Text(
+                              '${px.w} × ${px.h} px${cropRatio != null ? ' · ${cropRatio == 1 ? '1:1' : cropRatio == 4 / 5 ? '4:5' : cropRatio == 9 / 16 ? '9:16' : '16:9'}' : ''}',
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                  ]);
+                },
+              ),
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanUpdate: busy
+                      ? null
+                      : (d) => _cropDrag(d.localPosition, d.delta, w, h),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+    });
+  }
+
+  void _cropDrag(Offset local, Offset delta, double w, double h) {
+    final r = cropRectN.value;
+    final nx = local.dx / w, ny = local.dy / h;
+    final dx = delta.dx / w, dy = delta.dy / h;
+    const tol = 0.06;
+    final nearL = (nx - r.x).abs() < tol, nearR = (nx - (r.x + r.w)).abs() < tol;
+    final nearT = (ny - r.y).abs() < tol, nearB = (ny - (r.y + r.h)).abs() < tol;
+    double x = r.x, y = r.y, nw = r.w, nh = r.h;
+    if (nearL || nearR || nearT || nearB) {
+      if (nearL) {
+        x += dx;
+        nw -= dx;
+      }
+      if (nearR) nw += dx;
+      if (nearT) {
+        y += dy;
+        nh -= dy;
+      }
+      if (nearB) nh += dy;
+      if (cropRatio != null) {
+        // Kunci rasio: tinggi ikut lebar (normalized ke dimensi display).
+        nh = (nw * _cropDispW / cropRatio!) / _cropDispH;
+        if (nearT && !nearB) y = r.y + r.h - nh;
+      }
+    } else if (nx > r.x && nx < r.x + r.w && ny > r.y && ny < r.y + r.h) {
+      x += dx;
+      y += dy;
+    } else {
+      return;
+    }
+    cropRectN.value = CropRect(x, y, nw, nh).clamp();
+  }
+
+  Widget _antrianPage() {
+    return Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _pageHeader('Antrian', 'Job jalan + selesai sesi ini.',
+            action: _pillBtn('Hapus Selesai', Icons.cleaning_services_outlined,
+                jobs.any((j) => j.status != 'jalan')
+                    ? () {
+                        jobs.removeWhere((j) => j.status != 'jalan');
+                        jobsN.value++;
+                        setState(() {});
+                      }
+                    : null,
+                small: true, width: 140)),
+        const SizedBox(height: 12),
+        Expanded(
+          child: ValueListenableBuilder<int>(
+            valueListenable: jobsN,
+            builder: (_, __, ___) {
+              if (jobs.isEmpty) {
+                return _panel(Text('Antrian kosong bang. Convert / potong dulu yak.',
+                    style: TextStyle(fontSize: 12, color: t.muted)));
+              }
+              return ListView.separated(
+                itemCount: jobs.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final j = jobs[i];
+                  final label = switch (j.status) {
+                    'jalan' => 'JALAN ${(j.progress * 100).round()}%',
+                    'selesai' => 'SELESAI',
+                    'batal' => 'BATAL',
+                    _ => 'GAGAL',
+                  };
+                  return _panel(Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(children: [
+                          Expanded(
+                              child: Text('${j.kind} — ${j.input}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: t.text))),
+                          _chip(label, j.status == 'selesai', null),
+                        ]),
+                        if (j.status == 'jalan') ...[
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                                value: j.progress,
+                                minHeight: 7,
+                                backgroundColor: t.track,
+                                color: t.fill),
+                          ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: _pillBtn(
+                                'Batal', Icons.close, _cancelActive,
+                                small: true, width: 84),
+                          ),
+                        ],
+                        if (j.output.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Row(children: [
+                            Expanded(
+                                child: Text(j.output,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 11, color: t.muted))),
+                            _pillBtn('Buka Folder', Icons.folder_outlined,
+                                () => _openFolderOf(j.output),
+                                small: true, width: 122),
+                          ]),
+                        ],
+                      ]));
+                },
+              );
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _riwayatPage() {
+    return Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _pageHeader('Riwayat', 'Ekspor terakhir, kesimpen otomatis.',
+            action: _pillBtn('Hapus Riwayat', Icons.delete_outline,
+                history.isEmpty
+                    ? null
+                    : () {
+                        setState(() => history = []);
+                        unawaited(_saveHistory());
+                      },
+                small: true, width: 140)),
+        const SizedBox(height: 12),
+        Expanded(
+          child: history.isEmpty
+              ? _panel(Text('Belum ada riwayat ekspor.',
+                  style: TextStyle(fontSize: 12, color: t.muted)))
+              : ListView.separated(
+                  itemCount: history.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final e = history[i];
+                    final d = DateTime.fromMillisecondsSinceEpoch(e.ts);
+                    final when =
+                        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+                    return _panel(Row(children: [
+                      Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${e.kind} — ${e.input}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: t.text)),
+                              const SizedBox(height: 3),
+                              Text(
+                                  '$when · ${e.status}${e.output.isEmpty ? '' : ' · ${e.output}'}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      TextStyle(fontSize: 11, color: t.muted)),
+                            ]),
+                      ),
+                      if (e.output.isNotEmpty)
+                        _pillBtn('Buka Folder', Icons.folder_outlined,
+                            () => _openFolderOf(e.output),
+                            small: true, width: 122),
+                    ]));
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _pengaturanPage() {
+    Widget themeCard(String mode, String title, String sub) {
+      final active = p.themeMode == mode;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: active,
+          label: 'Tema $title',
+          child: ExcludeSemantics(
+            child: Focus(
+              canRequestFocus: false,
+              child: Material(
+                color: t.inspector,
+                borderRadius: BorderRadius.circular(13),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(13),
+                  onTap: () {
+                    setState(() => p.themeMode = mode);
+                    _savePrefs();
+                    _syncTitlebar();
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(
+                          color: active ? t.fill : t.barBorder,
+                          width: active ? 2.5 : 1),
+                    ),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            height: 74,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(color: t.barBorder),
+                              gradient: mode == 'sistem'
+                                  ? const LinearGradient(colors: [
+                                      Colors.white,
+                                      Colors.white,
+                                      Color(0xFF141414),
+                                      Color(0xFF141414)
+                                    ], stops: [
+                                      0,
+                                      0.5,
+                                      0.5,
+                                      1
+                                    ])
+                                  : null,
+                              color: mode == 'terang'
+                                  ? Colors.white
+                                  : mode == 'gelap'
+                                      ? const Color(0xFF141414)
+                                      : null,
+                            ),
+                            child: Row(children: [
+                              Container(
+                                  width: 34,
+                                  decoration: BoxDecoration(
+                                      border: Border(
+                                          right: BorderSide(
+                                              color: t.barBorder)))),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        for (var k = 0; k < 3; k++)
+                                          Container(
+                                            height: 6,
+                                            width: 70.0 - k * 14,
+                                            margin:
+                                                const EdgeInsets.only(bottom: 6),
+                                            decoration: BoxDecoration(
+                                                color: mode == 'terang'
+                                                    ? const Color(0xFFDDDDDD)
+                                                    : const Color(0xFF3A3A3A),
+                                                borderRadius:
+                                                    BorderRadius.circular(3)),
+                                          ),
+                                      ]),
+                                ),
+                              ),
+                            ]),
+                          ),
+                          const SizedBox(height: 8),
+                          Text('$title${active ? ' ✓' : ''}',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: t.text)),
+                          Text(sub,
+                              style: TextStyle(fontSize: 11, color: t.muted)),
+                        ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _pageHeader('Pengaturan', 'Simple aja, tema doang yang utama.'),
+        const SizedBox(height: 14),
+        Row(children: [
+          themeCard('terang', 'Terang', 'Putih bersih'),
+          const SizedBox(width: 10),
+          themeCard('gelap', 'Gelap', 'Hitam pekat'),
+          const SizedBox(width: 10),
+          themeCard('sistem', 'Sistem', 'Ikuti Windows'),
+        ]),
+        const SizedBox(height: 12),
+        _panel(Column(children: [
+          Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Ikuti tema sistem',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: t.text)),
+                    Text('Otomatis terang/gelap dari Windows',
+                        style: TextStyle(fontSize: 11, color: t.muted)),
+                  ]),
+            ),
+            Switch(
+              value: p.themeMode == 'sistem',
+              activeColor: t.fill,
+              onChanged: (v) {
+                setState(() =>
+                    p.themeMode = v ? 'sistem' : (isDark ? 'gelap' : 'terang'));
+                _savePrefs();
+                _syncTitlebar();
+              },
+            ),
+          ]),
+          Container(height: 1, color: t.divider),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Folder output',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: t.text)),
+                    Text(p.outDir,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: t.muted)),
+                  ]),
+            ),
+            _pillBtn('Ubah', Icons.folder_outlined,
+                busy || picking ? null : _changeFolder,
+                small: true, width: 84),
+          ]),
+          const SizedBox(height: 10),
+          Container(height: 1, color: t.divider),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Tentang',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: t.text)),
+                    Text('ConkFrame v$kVersion · by Eja',
+                        style: TextStyle(fontSize: 11, color: t.muted)),
+                  ]),
+            ),
+            _chip('TERBARU', false, null),
+          ]),
+        ])),
+      ]),
     );
   }
 
@@ -1816,7 +2748,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   Center(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Image.asset(
-                          p.dark
+                          isDark
                               ? 'assets/conkframe-logo-white.png'
                               : 'assets/conkframe-logo-black.png',
                           width: 72,
@@ -2268,4 +3200,48 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           primary: true),
     ]);
   }
+}
+
+class _CropPainter extends CustomPainter {
+  final CropRect r;
+  final bool dark;
+  const _CropPainter(this.r, this.dark);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(
+        r.x * size.width, r.y * size.height, r.w * size.width, r.h * size.height);
+    final dim = Paint()..color = Colors.black.withOpacity(0.45);
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, rect.top), dim);
+    canvas.drawRect(
+        Rect.fromLTWH(0, rect.bottom, size.width, size.height - rect.bottom), dim);
+    canvas.drawRect(Rect.fromLTWH(0, rect.top, rect.left, rect.height), dim);
+    canvas.drawRect(Rect.fromLTWH(rect.right, rect.top, size.width - rect.right, rect.height), dim);
+    final line = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawRect(rect, line);
+    final grid = Paint()
+      ..color = Colors.white.withOpacity(0.65)
+      ..strokeWidth = 1;
+    for (var i = 1; i < 3; i++) {
+      canvas.drawLine(Offset(rect.left + rect.width * i / 3, rect.top),
+          Offset(rect.left + rect.width * i / 3, rect.bottom), grid);
+      canvas.drawLine(Offset(rect.left, rect.top + rect.height * i / 3),
+          Offset(rect.right, rect.top + rect.height * i / 3), grid);
+    }
+    final handleFill = Paint()..color = Colors.white;
+    final handleBorder = Paint()
+      ..color = const Color(0xFF111111)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (final c in [rect.topLeft, rect.topRight, rect.bottomLeft, rect.bottomRight]) {
+      final hr = Rect.fromCenter(center: c, width: 16, height: 16);
+      canvas.drawRRect(RRect.fromRectAndRadius(hr, const Radius.circular(4)), handleFill);
+      canvas.drawRRect(RRect.fromRectAndRadius(hr, const Radius.circular(4)), handleBorder);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CropPainter old) => old.r != r || old.dark != dark;
 }

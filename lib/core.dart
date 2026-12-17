@@ -209,7 +209,8 @@ double? parseDuration(String text) {
 }
 
 class Prefs {
-  bool dark = false;
+  bool dark = false; // legacy, dimigrasi ke themeMode
+  String themeMode = 'terang'; // terang | gelap | sistem
   bool formatPng = true;
   double quality = 95;
   double interval = 0.1;
@@ -227,6 +228,8 @@ Prefs parsePrefs(Object? raw, String defaultOutDir) {
   if (raw is! Map) return p;
   bool b(String k, bool dflt) => raw[k] is bool ? raw[k] as bool : dflt;
   p.dark = b('dark', false);
+  final tm = raw['themeMode'];
+  p.themeMode = (tm is String && ['terang','gelap','sistem'].contains(tm)) ? tm : (p.dark ? 'gelap' : 'terang');
   p.formatPng = b('formatPng', true);
   p.cutFast = b('cutFast', false);
   p.batchUnique = b('batchUnique', true);
@@ -248,7 +251,8 @@ Prefs parsePrefs(Object? raw, String defaultOutDir) {
 }
 
 Map<String, dynamic> prefsToJson(Prefs p) => {
-      'dark': p.dark,
+      'dark': p.themeMode == 'gelap',
+      'themeMode': p.themeMode,
       'formatPng': p.formatPng,
       'quality': p.quality,
       'interval': p.interval,
@@ -259,3 +263,73 @@ Map<String, dynamic> prefsToJson(Prefs p) => {
       'cutGpu': p.cutGpu,
       'outDir': p.outDir,
     };
+
+// ---------- v0.5.0: crop, antrian, riwayat ----------
+class CropRect {
+  final double x, y, w, h; // normalized 0..1
+  const CropRect(this.x, this.y, this.w, this.h);
+  static const full = CropRect(0.08, 0.08, 0.84, 0.84);
+  CropRect clamp() {
+    final nw = w.clamp(0.05, 1.0).toDouble();
+    final nh = h.clamp(0.05, 1.0).toDouble();
+    return CropRect(x.clamp(0.0, 1 - nw).toDouble(),
+        y.clamp(0.0, 1 - nh).toDouble(), nw, nh);
+  }
+}
+
+/// Rect terbesar di tengah dengan rasio target (w/h) utk gambar imgW x imgH.
+CropRect cropForRatio(double? ratio, int imgW, int imgH) {
+  if (ratio == null || imgW <= 0 || imgH <= 0) return CropRect.full;
+  final imgRatio = imgW / imgH;
+  double nw, nh;
+  if (ratio >= imgRatio) {
+    nw = 0.92;
+    nh = (0.92 * imgW / ratio) / imgH;
+  } else {
+    nh = 0.92;
+    nw = (0.92 * imgH * ratio) / imgW;
+  }
+  return CropRect((1 - nw) / 2, (1 - nh) / 2, nw, nh).clamp();
+}
+
+/// Pixel crop dari rect normalized; minimal 2px, di dalam batas.
+({int x, int y, int w, int h}) cropPixels(CropRect r, int imgW, int imgH) {
+  final c = r.clamp();
+  var w = math.max(2, (c.w * imgW).round());
+  var h = math.max(2, (c.h * imgH).round());
+  w = math.min(w, imgW);
+  h = math.min(h, imgH);
+  final x = (c.x * imgW).round().clamp(0, imgW - w).toInt();
+  final y = (c.y * imgH).round().clamp(0, imgH - h).toInt();
+  return (x: x, y: y, w: w, h: h);
+}
+
+class HistoryEntry {
+  final int ts; // epoch ms
+  final String kind, input, output, status; // status: selesai|gagal|batal
+  const HistoryEntry(this.ts, this.kind, this.input, this.output, this.status);
+  Map<String, dynamic> toJson() => {
+        'ts': ts,
+        'kind': kind,
+        'input': input,
+        'output': output,
+        'status': status
+      };
+  static HistoryEntry? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final ts = raw['ts'], kind = raw['kind'], input = raw['input'];
+    final output = raw['output'], status = raw['status'];
+    if (ts is! num || kind is! String || input is! String) return null;
+    return HistoryEntry(ts.toInt(), kind, input,
+        output is String ? output : '', status is String ? status : 'selesai');
+  }
+}
+
+List<HistoryEntry> parseHistory(Object? raw) {
+  if (raw is! List) return [];
+  return raw
+      .map(HistoryEntry.fromJson)
+      .whereType<HistoryEntry>()
+      .take(100)
+      .toList();
+}
