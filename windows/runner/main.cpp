@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <fstream>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -27,6 +29,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1120, 760);
+  // Pulihkan ukuran/posisi terakhir kalau ada.
+  {
+    wchar_t appdata[MAX_PATH];
+    if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
+      std::ifstream in(std::wstring(appdata) + L"\\ConkFrame\\window.txt");
+      int x = 0, y = 0, w = 0, h = 0;
+      if (in >> x >> y >> w >> h && w >= 800 && h >= 500) {
+        origin = Win32Window::Point(x, y);
+        size = Win32Window::Size(w, h);
+      }
+    }
+  }
   if (!window.Create(L"ConkFrame", origin, size)) {
     return EXIT_FAILURE;
   }

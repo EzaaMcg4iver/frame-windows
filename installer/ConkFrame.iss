@@ -1,6 +1,6 @@
 ; ConkFrame Setup — Inno Setup, dipasang ke Program Files, UAC di awal.
 #define AppName "ConkFrame"
-#define AppVersion "0.4.1"
+#define AppVersion "0.4.2"
 #define AppPublisher "Conk Labs"
 #define AppExeName "ConkFrame.exe"
 #define SourceDir "..\build\windows\x64\runner\Release"
@@ -21,6 +21,8 @@ UninstallDisplayIcon={app}\{#AppExeName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
@@ -39,3 +41,6 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: deskto
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Buka ConkFrame sekarang"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{userappdata}\ConkFrame"

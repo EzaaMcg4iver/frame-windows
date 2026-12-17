@@ -3,6 +3,9 @@
 #include <optional>
 #include <shellapi.h>
 #include <string>
+#include <vector>
+#include <cwctype>
+#include <fstream>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -48,6 +51,18 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  // Simpan ukuran/posisi window buat dibuka lagi.
+  RECT rect;
+  if (GetWindowRect(GetHandle(), &rect)) {
+    wchar_t appdata[MAX_PATH];
+    if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
+      std::wstring dir = std::wstring(appdata) + L"\\ConkFrame";
+      CreateDirectoryW(dir.c_str(), nullptr);
+      std::ofstream out(dir + L"\\window.txt");
+      out << rect.left << " " << rect.top << " " << (rect.right - rect.left)
+          << " " << (rect.bottom - rect.top);
+    }
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -72,24 +87,48 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   switch (message) {
     case WM_DROPFILES: {
       HDROP drop = reinterpret_cast<HDROP>(wparam);
-      wchar_t path[MAX_PATH];
-      if (DragQueryFileW(drop, 0, path, MAX_PATH) > 0 && drop_channel_) {
-        int len = WideCharToMultiByte(CP_UTF8, 0, path, -1, nullptr, 0, nullptr, nullptr);
-        std::string utf8(len > 0 ? len - 1 : 0, '\0');
-        if (len > 1) {
-          WideCharToMultiByte(CP_UTF8, 0, path, -1, utf8.data(), len, nullptr, nullptr);
+      UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+      static const wchar_t* kExts[] = {L".mp4", L".mov", L".mkv",
+                                       L".webm", L".avi", L".m4v"};
+      for (UINT i = 0; i < count; i++) {
+        UINT len = DragQueryFileW(drop, i, nullptr, 0);
+        if (len == 0) continue;
+        std::vector<wchar_t> buf(len + 1);
+        if (DragQueryFileW(drop, i, buf.data(), len + 1) == 0) continue;
+        std::wstring path(buf.data());
+        std::wstring lower = path;
+        for (auto& ch : lower) ch = static_cast<wchar_t>(towlower(ch));
+        bool supported = false;
+        for (const wchar_t* ext : kExts) {
+          size_t elen = wcslen(ext);
+          if (lower.size() >= elen &&
+              lower.compare(lower.size() - elen, elen, ext) == 0) {
+            supported = true;
+            break;
+          }
+        }
+        if (!supported || !drop_channel_) continue;
+        int ulen = WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, nullptr,
+                                       0, nullptr, nullptr);
+        std::string utf8(ulen > 0 ? ulen - 1 : 0, '\0');
+        if (ulen > 1) {
+          WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8.data(), ulen,
+                              nullptr, nullptr);
         }
         drop_channel_->InvokeMethod(
             "droppedFile",
             std::make_unique<flutter::EncodableValue>(utf8));
+        break;  // file video pertama yang didukung
       }
       DragFinish(drop);
       return 0;
     }
     case WM_GETMINMAXINFO: {
       auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
-      info->ptMinTrackSize.x = 980;
-      info->ptMinTrackSize.y = 640;
+      UINT dpi = GetDpiForWindow(hwnd);
+      double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+      info->ptMinTrackSize.x = static_cast<LONG>(980 * scale);
+      info->ptMinTrackSize.y = static_cast<LONG>(640 * scale);
       return 0;
     }
     case WM_FONTCHANGE:

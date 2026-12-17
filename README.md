@@ -7,12 +7,11 @@ Layout no.4 **Split Inspector** (preview kiri, panel kartu kanan), logo no.3 **C
 - Buka MP4/MOV/MKV/WEBM/AVI/M4V (tombol / klik preview / drag & drop)
 - Preview frame + play stepping, timeline presisi 0,1 detik
 - Simpan frame PNG/JPG (kualitas 50–100%)
-- Batch full video tiap 0,1 / 0,5 / 1 / 2 / 5 detik + estimasi
-- Potong video Cepat (tanpa re-encode) / Akurat (re-encode)
+- Batch tiap 0,1 / 0,5 / 1 / 2 / 5 detik, rentang Mulai/Selesai + estimasi, progress + batal
+- Potong video Cepat (tanpa re-encode) / Akurat (re-encode), progress + batal
 - Folder simpan default `Pictures\ConkFrame`, bisa diganti
-- Tema terang (default) / gelap, kesimpen di `%APPDATA%\ConkFrame\theme.txt`
-- Updater: cek `https://conk-ecosystem.vercel.app/conkframe/version.json`,
-  download installer + install dari dalam app
+- Tema terang (default) / gelap + setting lain kesimpen di `%APPDATA%\ConkFrame\settings.json`
+- Shortcut: Ctrl+O buka, Space play/pause, ←/→ seek 0,1 dtk (Shift 1 dtk), S simpan frame
 
 ## Syarat jalan
 `ffmpeg.exe` wajib sebelahan `ConkFrame.exe`. Installer memasang keduanya
