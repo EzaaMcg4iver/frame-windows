@@ -16,6 +16,7 @@ class FlutterWindow : public Win32Window {
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
+  void set_start_maximized(bool v) { start_maximized_ = v; }
 
  protected:
   // Win32Window:
@@ -31,6 +32,9 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> drop_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
+  bool start_maximized_ = false;
+  void SaveWindowState();
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

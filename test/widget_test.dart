@@ -1,18 +1,115 @@
-import 'dart:ui';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:conkframe/core.dart';
 import 'package:conkframe/main.dart';
 
 void main() {
-  testWidgets('ConkFrame topbar + inspector tampil', (tester) async {
+  group('core', () {
+    test('fmtTime jam', () {
+      expect(fmtTime(0), '00:00.0');
+      expect(fmtTime(65.25), '01:05.3');
+      expect(fmtTime(5400), '1:30:00.0');
+    });
+    test('batch estimate off-by-one + fps cap', () {
+      expect(effInterval(0.1, 8, true), 0.125);
+      expect(batchEstimate(30.9, effInterval(0.1, 8, true)), 248);
+      expect(batchEstimate(30.9, effInterval(0.1, 8, false)), 309);
+      expect(batchEstimate(2, 0.1), 20);
+      expect(batchEstimate(0, 0.1), 0);
+      expect(batchEstimate(0.04, 5), 1);
+    });
+    test('quality mapping sane', () {
+      expect(qualityToQ(100), 2);
+      expect(qualityToQ(95), 3);
+      expect(qualityToQ(50), 16);
+    });
+    test('sanitize stem', () {
+      expect(sanitizeStem('liburan%04d'), 'liburan_04d');
+      expect(sanitizeStem('a/b:c*d'), 'a_b_c_d');
+      expect(sanitizeStem('x' * 200).length, 80);
+      expect(sanitizeStem(''), 'video');
+    });
+    test('probe anchor anti poisoning + start offset', () {
+      const text = '''
+Input #0, matroska, from 'x.mkv':
+  Metadata:
+    title           : 1920x1080 60 fps Duration: 09:09:09
+  Duration: 00:00:07.00, start: 5.000000, bitrate: 1000 kb/s
+  Stream #0:0: Video: h264, yuv420p, 640x360 [SAR 1:1 DAR 16:9], 30 fps, 30 tbr
+  Stream #0:1: Audio: aac, 48000 Hz, stereo
+''';
+      final info = parseProbe(text)!;
+      expect(info.duration, 2.0);
+      expect(info.startOffset, 5.0);
+      expect(info.width, 640);
+      expect(info.fps, 30);
+      expect(info.hasAudio, isTrue);
+    });
+    test('probe cover + rotasi + SAR', () {
+      const text = '''
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 1000 kb/s
+  Stream #0:0: Video: mjpeg, yuvj420p, 500x500, 90k tbr (attached pic)
+  Stream #0:1: Video: h264, yuv420p, 720x480 [SAR 32:27 DAR 16:9], 25 fps
+    Side data:
+      displaymatrix: rotation of -90 degrees
+''';
+      final info = parseProbe(text)!;
+      expect(info.streamIndex, 1);
+      expect(info.rotation, 270);
+      expect(info.dispW, 480);
+      expect(info.dispH, 853);
+    });
+    test('probe HDR + audio-only ditolak', () {
+      const hdr = '''
+  Duration: 00:00:05.00, start: 0.000000
+  Stream #0:0: Video: hevc, yuv420p10le, 1920x1080, 24 fps (bt2020nc/bt2020/smpte2084)
+''';
+      expect(parseProbe(hdr)!.isHdr, isTrue);
+      const audioOnly = '''
+  Duration: 00:03:00.00, start: 0.000000
+  Stream #0:0: Audio: mp3, 44100 Hz, stereo
+''';
+      expect(parseProbe(audioOnly), isNull);
+    });
+    test('prefs per-field fallback', () {
+      final p = parsePrefs(
+          {'quality': '95', 'interval': 999, 'dark': true, 'gpuMode': 'x'},
+          r'C:\out');
+      expect(p.dark, isTrue);
+      expect(p.quality, 95);
+      expect(p.interval, 0.1);
+      expect(p.gpuMode, 'auto');
+      expect(p.outDir, r'C:\out');
+      final p2 = parsePrefs({'interval': 0.5, 'batchUnique': false}, 'x');
+      expect(p2.interval, 0.5);
+      expect(p2.batchUnique, isFalse);
+    });
+  });
+
+  testWidgets('topbar + inspector tampil', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const ConkFrameApp());
     expect(find.text('ConkFrame'), findsOneWidget);
-    expect(find.text('Buka MP4'), findsOneWidget);
+    expect(find.text('Buka Video'), findsOneWidget);
     expect(find.text('Frame'), findsOneWidget);
     expect(find.text('Potong'), findsOneWidget);
     expect(find.text('Simpan Frame'), findsOneWidget);
     expect(find.text('Ambil Batch'), findsOneWidget);
+    expect(find.text('Frame unik'), findsOneWidget);
+  });
+
+  testWidgets('text scaling 200%', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MediaQuery(
+      data: MediaQueryData(textScaler: TextScaler.linear(2)),
+      child: ConkFrameApp(),
+    ));
+    await tester.pump();
+    expect(find.text('ConkFrame'), findsOneWidget);
   });
 }

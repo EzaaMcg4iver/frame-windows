@@ -6,6 +6,8 @@
 #include <vector>
 #include <cwctype>
 #include <fstream>
+#include <dwmapi.h>
+#include <algorithm>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -38,8 +40,28 @@ bool FlutterWindow::OnCreate() {
       &flutter::StandardMethodCodec::GetInstance());
   DragAcceptFiles(GetHandle(), TRUE);
 
+  // Channel tema titlebar dari Dart (setDark).
+  window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "conkframe/window",
+      &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+        if (call.method_name() == "setDark") {
+          BOOL dark = std::get<bool>(*call.arguments()) ? TRUE : FALSE;
+          DwmSetWindowAttribute(GetHandle(), 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/,
+                                &dark, sizeof(dark));
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
+    if (start_maximized_) {
+      ShowWindow(GetHandle(), SW_MAXIMIZE);
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -50,23 +72,35 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::SaveWindowState() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) return;
+  WINDOWPLACEMENT wp{};
+  wp.length = sizeof(wp);
+  if (!GetWindowPlacement(hwnd, &wp)) return;
+  // rcNormalPosition = rect restore (ora minimized -32000, ora maximized full).
+  RECT rect = wp.rcNormalPosition;
+  UINT dpi = GetDpiForWindow(hwnd);
+  double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+  long long x = llround(rect.left / scale);
+  long long y = llround(rect.top / scale);
+  long long w = llround((rect.right - rect.left) / scale);
+  long long h = llround((rect.bottom - rect.top) / scale);
+  if (w < 400 || h < 300) return;
+  wchar_t appdata[32768];
+  DWORD len = GetEnvironmentVariableW(L"APPDATA", appdata, 32768);
+  if (len == 0 || len >= 32768) return;
+  std::wstring dir = std::wstring(appdata) + L"\\ConkFrame";
+  CreateDirectoryW(dir.c_str(), nullptr);
+  std::ofstream out(dir + L"\\window.txt");
+  out << x << " " << y << " " << w << " " << h << " "
+      << (wp.showCmd == SW_SHOWMAXIMIZED ? 1 : 0);
+}
+
 void FlutterWindow::OnDestroy() {
-  // Simpan ukuran/posisi window buat dibuka lagi.
-  RECT rect;
-  if (GetWindowRect(GetHandle(), &rect)) {
-    wchar_t appdata[MAX_PATH];
-    if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
-      std::wstring dir = std::wstring(appdata) + L"\\ConkFrame";
-      CreateDirectoryW(dir.c_str(), nullptr);
-      std::ofstream out(dir + L"\\window.txt");
-      out << rect.left << " " << rect.top << " " << (rect.right - rect.left)
-          << " " << (rect.bottom - rect.top);
-    }
-  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
-
   Win32Window::OnDestroy();
 }
 
@@ -85,29 +119,23 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_CLOSE:
+      SaveWindowState();
+      break;
+    case WM_SETTINGCHANGE:
+    case WM_THEMECHANGED:
+      UpdateTheme(hwnd);
+      break;
     case WM_DROPFILES: {
       HDROP drop = reinterpret_cast<HDROP>(wparam);
       UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
-      static const wchar_t* kExts[] = {L".mp4", L".mov", L".mkv",
-                                       L".webm", L".avi", L".m4v"};
+      flutter::EncodableList paths;
       for (UINT i = 0; i < count; i++) {
         UINT len = DragQueryFileW(drop, i, nullptr, 0);
         if (len == 0) continue;
         std::vector<wchar_t> buf(len + 1);
         if (DragQueryFileW(drop, i, buf.data(), len + 1) == 0) continue;
         std::wstring path(buf.data());
-        std::wstring lower = path;
-        for (auto& ch : lower) ch = static_cast<wchar_t>(towlower(ch));
-        bool supported = false;
-        for (const wchar_t* ext : kExts) {
-          size_t elen = wcslen(ext);
-          if (lower.size() >= elen &&
-              lower.compare(lower.size() - elen, elen, ext) == 0) {
-            supported = true;
-            break;
-          }
-        }
-        if (!supported || !drop_channel_) continue;
         int ulen = WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, nullptr,
                                        0, nullptr, nullptr);
         std::string utf8(ulen > 0 ? ulen - 1 : 0, '\0');
@@ -115,20 +143,33 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
           WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, utf8.data(), ulen,
                               nullptr, nullptr);
         }
-        drop_channel_->InvokeMethod(
-            "droppedFile",
-            std::make_unique<flutter::EncodableValue>(utf8));
-        break;  // file video pertama yang didukung
+        paths.push_back(flutter::EncodableValue(utf8));
       }
       DragFinish(drop);
+      if (drop_channel_ && !paths.empty()) {
+        drop_channel_->InvokeMethod(
+            "droppedFiles",
+            std::make_unique<flutter::EncodableValue>(paths));
+      }
       return 0;
     }
     case WM_GETMINMAXINFO: {
       auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
       UINT dpi = GetDpiForWindow(hwnd);
       double scale = dpi > 0 ? dpi / 96.0 : 1.0;
-      info->ptMinTrackSize.x = static_cast<LONG>(980 * scale);
-      info->ptMinTrackSize.y = static_cast<LONG>(640 * scale);
+      // Min 900x600 logis, tapi ora lebih gede dari work area monitor.
+      HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      MONITORINFO mi{};
+      mi.cbSize = sizeof(mi);
+      LONG work_w = 1920, work_h = 1080;
+      if (GetMonitorInfoW(mon, &mi)) {
+        work_w = mi.rcWork.right - mi.rcWork.left;
+        work_h = mi.rcWork.bottom - mi.rcWork.top;
+      }
+      info->ptMinTrackSize.x =
+          std::min(static_cast<LONG>(900 * scale), work_w);
+      info->ptMinTrackSize.y =
+          std::min(static_cast<LONG>(600 * scale), work_h);
       return 0;
     }
     case WM_FONTCHANGE:
