@@ -1,5 +1,6 @@
 // ConkFrame core logic murni (tanpa Flutter/IO) — unit-testable.
 // Probe parsing, estimasi batch, format waktu, sanitasi nama, prefs.
+import 'dart:io';
 import 'dart:math' as math;
 
 String fmtTime(double t) {
@@ -368,4 +369,42 @@ List<HistoryEntry> parseHistory(Object? raw) {
       .whereType<HistoryEntry>()
       .take(100)
       .toList();
+}
+
+
+/// Nama kandidat unik: n=1 nama asli, n>=2 'nama (n)' sebelum ekstensi.
+String uniqueCandidateName(String baseName, int n) {
+  if (n <= 1) return baseName;
+  final dot = baseName.lastIndexOf('.');
+  if (dot > 0) {
+    return '${baseName.substring(0, dot)} ($n)${baseName.substring(dot)}';
+  }
+  return '$baseName ($n)';
+}
+
+/// Rename partial -> nama final unik di [dir]. Target yang sudah ada
+/// (folder/file hasil sebelumnya) ora ditimpa: geser ke ' (2)', ' (3)', dst.
+/// Ini fix PathExistsException Windows: rename folder ke folder existing gagal.
+Future<String> renameToUnique(String partial, String dir, String baseName,
+    {bool isDir = false,
+    String sep = '/',
+    String Function(String)? mapPath}) async {
+  final map = mapPath ?? (p) => p;
+  for (var n = 1; n < 10000; n++) {
+    final cand = '$dir$sep${uniqueCandidateName(baseName, n)}';
+    if (File(map(cand)).existsSync() || Directory(map(cand)).existsSync()) {
+      continue;
+    }
+    try {
+      if (isDir) {
+        await Directory(map(partial)).rename(map(cand));
+      } else {
+        await File(map(partial)).rename(map(cand));
+      }
+      return cand;
+    } on PathExistsException {
+      continue; // balapan sama proses lain: coba nama berikutnya
+    }
+  }
+  throw 'Ora bisa bikin nama unik di $dir';
 }

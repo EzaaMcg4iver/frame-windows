@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 
-const kVersion = '0.5.2';
+const kVersion = '0.5.3';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -488,9 +488,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _ffmpegOk(List<String> Function(bool hw) build,
-      {Duration timeout = const Duration(seconds: 60)}) async {
+      {Duration timeout = const Duration(seconds: 60),
+      Future<void> Function()? onHwFallback}) async {
     var r = await _runRaw(build(gpuUsable), timeout: timeout);
     if (r.code != 0 && gpuUsable && !_cancelled) {
+      _diag('GPU_GAGAL', 'exit=${r.code} stderr=${r.stderr.trim()}');
+      await onHwFallback?.call(); // bersihin partial sebelum retry CPU
       r = await _runRaw(build(false), timeout: timeout); // fallback CPU
     }
     if (r.code != 0) throw _friendlyError(r.stderr);
@@ -498,7 +501,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _ffmpegProgress(
       List<String> Function(bool hw) build, double totalSec, String label,
-      {bool allowHwFallback = true}) async {
+      {bool allowHwFallback = true,
+      Future<void> Function()? onHwFallback}) async {
     var hw = gpuUsable;
     while (true) {
       try {
@@ -507,7 +511,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       } catch (e) {
         if (hw && allowHwFallback && !_cancelled) {
           hw = false;
+          _diag('GPU_GAGAL', '$label: $e');
           _setStatus('$label (GPU gagal, ulang pake CPU…)');
+          await onHwFallback?.call(); // bersihin partial sebelum retry CPU
           continue;
         }
         rethrow;
@@ -567,7 +573,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (identical(_activeProc, proc)) _activeProc = null;
     progressN.value = null;
     if (_cancelled) throw 'Dibatalkan';
-    if (code != 0) throw _friendlyError(tail.join('\n'));
+    if (code != 0) {
+      _diag('FFMPEG_GAGAL', '$label exit=$code stderr=${tail.join(' | ')}');
+      throw _friendlyError(tail.join('\n'));
+    }
   }
 
   void _cancelActive() {
@@ -613,10 +622,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  // Klaim path eksklusif (anti TOCTOU / merge antar instance).
-  String _claimFile(String dir, String stem, String ext) {
+  // Klaim folder/file PARTIAL eksklusif. Folder/file final ora dibuat
+  // duluan: rename partial ke target existing gagal di Windows
+  // (PathExistsException), jadi nama final dipilih pas rename.
+  String _claimPartialDir(String dir, String base) {
     for (var n = 1; n < 10000; n++) {
-      final name = n == 1 ? '$stem.$ext' : '$stem ($n).$ext';
+      final name =
+          n == 1 ? '$base.partial' : '${uniqueCandidateName(base, n)}.partial';
+      final path = '$dir${Platform.pathSeparator}$name';
+      try {
+        Directory(_long(path)).createSync();
+        return path;
+      } on FileSystemException {
+        continue;
+      }
+    }
+    throw 'Ora bisa bikin folder parsial unik di $dir';
+  }
+
+  String _claimPartialFile(String dir, String stem, String ext) {
+    for (var n = 1; n < 10000; n++) {
+      final name = n == 1
+          ? '$stem.partial.$ext'
+          : '${uniqueCandidateName(stem, n)}.partial.$ext';
       final path = '$dir${Platform.pathSeparator}$name';
       try {
         File(_long(path)).createSync(exclusive: true);
@@ -625,21 +653,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         continue;
       }
     }
-    throw 'Ora bisa bikin nama file unik di $dir';
+    throw 'Ora bisa bikin file parsial unik di $dir';
   }
 
-  String _claimDir(String dir, String base) {
-    for (var n = 1; n < 10000; n++) {
-      final name = n == 1 ? base : '$base ($n)';
-      final path = '$dir${Platform.pathSeparator}$name';
-      try {
-        Directory(_long(path)).createSync(); // non-recursive = eksklusif
-        return path;
-      } on FileSystemException {
-        continue;
+  Future<String> _renameUnique(String partial, String dir, String baseName,
+          {bool isDir = false}) =>
+      renameToUnique(partial, dir, baseName,
+          isDir: isDir, sep: Platform.pathSeparator, mapPath: _long);
+
+  Future<void> _cleanDirContents(String dir) async {
+    try {
+      await for (final e in Directory(_long(dir)).list()) {
+        await e.delete(recursive: true);
       }
-    }
-    throw 'Ora bisa bikin folder unik di $dir';
+    } catch (_) {}
   }
 
   String _stamp(double v) =>
@@ -1098,8 +1125,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     try {
       await _ensureOutDir(snapOut);
       final ext = snapPng ? 'png' : 'jpg';
-      out = _claimFile(snapOut, '$snapStem-frame-${_stamp(at)}', ext);
-      partial = '$out.partial.$ext';
+      final stem = '$snapStem-frame-${_stamp(at)}';
+      partial = _claimPartialFile(snapOut, stem, ext);
       List<String> build(bool hw) => [
             '-hide_banner',
             '-loglevel',
@@ -1126,7 +1153,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             _long(partial!),
           ];
       try {
-        await _ffmpegOk(build, timeout: const Duration(seconds: 60));
+        await _ffmpegOk(build,
+            timeout: const Duration(seconds: 60),
+            onHwFallback: () => _deleteQuiet(partial!));
       } catch (_) {
         if (!pr.isHdr) rethrow;
         await _ffmpegOk(
@@ -1150,7 +1179,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             timeout: const Duration(seconds: 60));
       }
       await _validateFile(partial, 'Simpan frame');
-      await File(_long(partial)).rename(_long(out));
+      out = await _renameUnique(partial, snapOut, '$stem.$ext');
       _finishJob(job, 'selesai', out);
       _setStatus('Frame kesimpan: $out');
     } catch (e) {
@@ -1158,7 +1187,6 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       if (partial != null && !await _deleteQuiet(partial)) {
         note = ' File parsial gagal dihapus: $partial';
       }
-      if (out != null) await _deleteQuiet(out);
       _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus('Gagal simpan frame: ${_friendlyError(e)}$note');
     } finally {
@@ -1218,9 +1246,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       final modeTag = snapUnique ? 'unik' : 'interval';
       final base =
           '$snapStem-frames-${_stamp(snapStart)}-tiap${fmtDur(snapEff).replaceAll(',', '_')}dtk-$modeTag';
-      finalDir = _claimDir(snapOut, base);
-      partialDir = '$finalDir.partial';
-      await Directory(_long(partialDir)).create();
+      partialDir = _claimPartialDir(snapOut, base);
       final vf = [
         ..._imageFilter(png: snapPng),
         'fps=${(1 / snapEff).toStringAsFixed(6)}:round=near:eof_action=pass',
@@ -1251,9 +1277,11 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           ];
       try {
         await _ffmpegProgress(
-            build, snapEnd - snapStart, 'Mengambil ±$count frame…');
+            build, snapEnd - snapStart, 'Mengambil ±$count frame…',
+            onHwFallback: () => _cleanDirContents(partialDir!));
       } catch (_) {
         if (!pr.isHdr || _cancelled) rethrow;
+        await _cleanDirContents(partialDir);
         final vf2 =
             'fps=${(1 / snapEff).toStringAsFixed(6)}:round=near:eof_action=pass';
         await _ffmpegProgress(
@@ -1280,7 +1308,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   _long('$partialDir${Platform.pathSeparator}frame-%04d.$ext'),
                 ],
             snapEnd - snapStart,
-            'Mengambil ±$count frame…');
+            'Mengambil ±$count frame…',
+            onHwFallback: () => _cleanDirContents(partialDir!));
       }
       final files = Directory(_long(partialDir))
           .listSync()
@@ -1290,7 +1319,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       if (files == 0) {
         throw 'Batch gagal: 0 frame kebentuk (rentang/interval ora kena frame).';
       }
-      await Directory(_long(partialDir)).rename(_long(finalDir));
+      finalDir = await _renameUnique(partialDir, snapOut, base, isDir: true);
       _finishJob(job, 'selesai', finalDir);
       _setStatus('Batch kesimpan $files frame di: $finalDir');
     } catch (e) {
@@ -1298,7 +1327,6 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       if (partialDir != null && !await _deleteQuiet(partialDir, dir: true)) {
         note = ' Folder parsial gagal dihapus: $partialDir';
       }
-      if (finalDir != null) await _deleteQuiet(finalDir, dir: true);
       _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus(_cancelled
           ? 'Batch dibatalkan, folder parsial dihapus.$note'
@@ -1333,9 +1361,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     String? partial, out;
     try {
       await _ensureOutDir(snapOut);
-      out = _claimFile(snapOut,
-          '$snapStem-potong-${_stamp(snapStart)}-${_stamp(snapEnd)}', 'mp4');
-      partial = '$out.partial.mp4';
+      final stem = '$snapStem-potong-${_stamp(snapStart)}-${_stamp(snapEnd)}';
+      partial = _claimPartialFile(snapOut, stem, 'mp4');
       List<String> args(
               {required bool subs, required bool gpu, required bool hw}) =>
           [
@@ -1415,7 +1442,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         if (_cancelled) rethrow;
         final msg = e.toString().toLowerCase();
         if (snapGpu) {
+          _diag('GPU_GAGAL', 'Potong GPU: $e');
           _setStatus('GPU gagal, ulang pake CPU…');
+          await _deleteQuiet(partial);
           await _ffmpegProgress((hw) => args(subs: true, gpu: false, hw: false),
               snapEnd - snapStart, label,
               allowHwFallback: false);
@@ -1457,7 +1486,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         }
       }
       await _validateCut(partial, snapEnd - snapStart);
-      await File(_long(partial)).rename(_long(out));
+      out = await _renameUnique(partial, snapOut, '$stem.mp4');
       _finishJob(job, 'selesai', out);
       _setStatus('Video kepotong: $out');
     } catch (e) {
@@ -1465,7 +1494,6 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       if (partial != null && !await _deleteQuiet(partial)) {
         note = ' File parsial gagal dihapus: $partial';
       }
-      if (out != null) await _deleteQuiet(out);
       _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus(_cancelled
           ? 'Potong dibatalkan, file parsial dihapus.$note'
@@ -1645,8 +1673,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     try {
       await _ensureOutDir(snapOut);
       final ext = snapPng ? 'png' : 'jpg';
-      out = _claimFile(snapOut, '$stem-crop-${px.w}x${px.h}', ext);
-      partial = '$out.partial.$ext';
+      final outStem = '$stem-crop-${px.w}x${px.h}';
+      partial = _claimPartialFile(snapOut, outStem, ext);
       final vf = [
         if (cropRot == 1) 'transpose=1',
         if (cropRot == 2) 'hflip,vflip',
@@ -1665,14 +1693,14 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 if (!snapPng) ...['-q:v', '$snapQ'],
                 '-y', _long(partial!),
               ],
-          timeout: const Duration(seconds: 60));
+          timeout: const Duration(seconds: 60),
+          onHwFallback: () => _deleteQuiet(partial!));
       await _validateFile(partial, 'Potong gambar');
-      await File(_long(partial)).rename(_long(out));
+      out = await _renameUnique(partial, snapOut, '$outStem.$ext');
       _finishJob(job, 'selesai', out);
       _setStatus('Gambar kepotong: $out');
     } catch (e) {
       if (partial != null) await _deleteQuiet(partial);
-      if (out != null) await _deleteQuiet(out);
       _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus('Gagal potong gambar: ${_friendlyError(e)}');
     } finally {
@@ -2090,10 +2118,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader('Beranda', 'Video ke foto, satset bang.',
-            action: _pillBtn('Buka Video', Icons.file_upload_outlined,
-                busy || picking ? null : _openFile,
-                primary: true, width: 128)),
+        _pageHeader('Beranda', 'Video ke foto, satset bang.'),
         const SizedBox(height: 14),
         Row(children: [
           for (final (v, l) in [

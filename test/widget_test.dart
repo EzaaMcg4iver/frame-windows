@@ -1,3 +1,4 @@
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -215,5 +216,46 @@ Input #0, matroska,webm, from 'x.mkv':
     ));
     await tester.pump();
     expect(find.text('ConkFrame'), findsOneWidget);
+  });
+
+  test('uniqueCandidateName suffix sebelum ekstensi', () {
+    expect(uniqueCandidateName('frames-unik', 1), 'frames-unik');
+    expect(uniqueCandidateName('frames-unik', 2), 'frames-unik (2)');
+    expect(uniqueCandidateName('video-potong.mp4', 3), 'video-potong (3).mp4');
+  });
+
+  test('renameToUnique folder final sudah ada -> geser (2), lama utuh',
+      () async {
+    final tmp = await Directory.systemTemp.createTemp('conkframe-test');
+    addTearDown(() => tmp.delete(recursive: true));
+    // Folder final hasil batch sebelumnya sudah ada + isinya.
+    final existing = Directory('${tmp.path}/VID-frames-unik')..createSync();
+    File('${existing.path}/frame-0001.png').writeAsStringSync('lama');
+    // Partial batch baru.
+    final partial = Directory('${tmp.path}/VID-frames-unik.partial')
+      ..createSync();
+    File('${partial.path}/frame-0001.png').writeAsStringSync('baru');
+    File('${partial.path}/frame-0002.png').writeAsStringSync('baru2');
+    final out = await renameToUnique(
+        partial.path, tmp.path, 'VID-frames-unik',
+        isDir: true, sep: Platform.pathSeparator);
+    expect(out, '${tmp.path}/VID-frames-unik (2)');
+    expect(File('$out/frame-0002.png').readAsStringSync(), 'baru2');
+    expect(File('${existing.path}/frame-0001.png').readAsStringSync(), 'lama');
+    expect(partial.existsSync(), isFalse);
+  });
+
+  test('renameToUnique file final sudah ada -> geser (2)', () async {
+    final tmp = await Directory.systemTemp.createTemp('conkframe-test');
+    addTearDown(() => tmp.delete(recursive: true));
+    File('${tmp.path}/video-potong.mp4').writeAsStringSync('lama');
+    final partial = File('${tmp.path}/video-potong.partial.mp4')
+      ..writeAsStringSync('baru');
+    final out = await renameToUnique(
+        partial.path, tmp.path, 'video-potong.mp4',
+        sep: Platform.pathSeparator);
+    expect(out, '${tmp.path}/video-potong (2).mp4');
+    expect(File(out).readAsStringSync(), 'baru');
+    expect(File('${tmp.path}/video-potong.mp4').readAsStringSync(), 'lama');
   });
 }
