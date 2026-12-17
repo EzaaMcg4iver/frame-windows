@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 
-const kVersion = '0.5.0';
+const kVersion = '0.5.1';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -306,6 +306,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _startupChecks() async {
     final ff = _ffmpeg;
+    _diag('STARTUP',
+        'ConkFrame v$kVersion exe=${Platform.resolvedExecutable}\nffmpeg=$ff exists=${File(ff).existsSync()} size=${File(ff).existsSync() ? File(ff).lengthSync() : 0}');
     if (!File(ff).existsSync()) {
       if (mounted) {
         setState(() => status =
@@ -314,16 +316,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     try {
+      final ver = await _runRaw(['-version'],
+          timeout: const Duration(seconds: 10));
       final hw = await _runRaw(['-hide_banner', '-hwaccels'],
           timeout: const Duration(seconds: 10));
       final enc = await _runRaw(['-hide_banner', '-encoders'],
           timeout: const Duration(seconds: 10));
+      _diag('FFMPEG',
+          'exit=${ver.code} ${ver.stdout.split('\n').first}\nqsvDecode=${hw.stderr.contains('qsv') || hw.stdout.contains('qsv')} qsvEncode=${enc.stdout.contains('h264_qsv')}');
       if (!mounted) return;
       setState(() {
         qsvDecode = hw.stderr.contains('qsv') || hw.stdout.contains('qsv');
         qsvEncode = enc.stdout.contains('h264_qsv');
       });
-    } catch (_) {
+    } catch (e) {
+      _diag('FFMPEG_GAGAL', '$e');
       // ffmpeg korup: status pas operasi pertama aja.
     }
   }
@@ -383,7 +390,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _setStatus(String s) {
+    if (s.contains('Gagal') || s.contains('gagal')) _diag('STATUS', s);
     if (mounted) setState(() => status = s);
+  }
+
+  // ---------- log diagnostik ----------
+  File get _diagFile =>
+      File('${_prefsDir.path}${Platform.pathSeparator}diagnostik.log');
+
+  void _diag(String event, [String detail = '']) {
+    try {
+      _prefsDir.createSync(recursive: true);
+      final f = _diagFile;
+      if (f.existsSync() && f.lengthSync() > 1024 * 1024) {
+        // Rotate: simpan ekor ~256KB biar ora bengkak.
+        final bytes = f.readAsBytesSync();
+        f.writeAsBytesSync(bytes.sublist(bytes.length - 256 * 1024),
+            flush: true);
+      }
+      final ts = DateTime.now().toIso8601String();
+      f.writeAsStringSync(
+          '[$ts] $event${detail.isEmpty ? '' : '\n$detail'}\n',
+          mode: FileMode.append,
+          flush: true);
+    } catch (_) {}
+  }
+
+  Future<void> _openDiagLog() async {
+    _diag('BUKA_LOG', 'dari Pengaturan > Diagnostik');
+    try {
+      if (!_diagFile.existsSync()) _diagFile.createSync(recursive: true);
+      await Process.start('notepad.exe', [_diagFile.path]);
+    } catch (_) {
+      try {
+        await Process.start(_explorer, ['/select,${_diagFile.path}']);
+      } catch (e) {
+        _setStatus('Log ora bisa dibuka: ${_friendlyError(e)}');
+      }
+    }
+  }
+
+  Future<void> _copyDiagLog() async {
+    try {
+      final text = _diagFile.existsSync() ? _diagFile.readAsStringSync() : '';
+      final tail = text.length > 60000 ? text.substring(text.length - 60000) : text;
+      await Clipboard.setData(ClipboardData(text: tail));
+      _setStatus('Log diagnostik kesalin, tinggal paste ke chat bang.');
+    } catch (e) {
+      _setStatus('Gagal salin log: ${_friendlyError(e)}');
+    }
   }
 
   void _setPos(double v) {
@@ -703,6 +758,68 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     }
   }
 
+  // Probe berlapis + log diagnostik penuh biar bug ketahuan dari log user.
+  Future<ProbeInfo?> _probeRobust(String path) async {
+    final attempts = <List<String>>[
+      ['-hide_banner', '-i', _long(path)],
+      [
+        '-hide_banner',
+        '-analyzeduration',
+        '100M',
+        '-probesize',
+        '100M',
+        '-i',
+        _long(path)
+      ],
+      if (_long(path) != path) ['-hide_banner', '-i', path],
+    ];
+    ProbeInfo? info;
+    for (var i = 0; i < attempts.length; i++) {
+      final args = attempts[i];
+      _diag('PROBE', 'attempt=${i + 1} ffmpeg=$_ffmpeg args=${args.join(' ')}');
+      try {
+        final r =
+            await _runRaw(args, timeout: const Duration(seconds: 30));
+        info = parseProbe(r.stderr);
+        _diag('PROBE_HASIL',
+            'attempt=${i + 1} exit=${r.code} parse=${info == null ? 'NULL' : 'dur=${info.duration} ${info.width}x${info.height} fps=${info.fps} codec=${info.codec} stream=${info.streamIndex}'}\nstderr:\n${r.stderr}');
+        if (info != null && info.duration > 0) return info;
+        if (info != null) break; // stream ok, durasi 0 -> estimasi di bawah
+      } catch (e) {
+        _diag('PROBE_ERROR', 'attempt=${i + 1} $e');
+      }
+    }
+    if (info != null && info.duration <= 0) {
+      // Durasi N/A: estimasi dari decode null, ambil time= terakhir.
+      _diag('PROBE_ESTIMASI_DURASI', 'decode null map 0:${info.streamIndex}');
+      try {
+        final r = await _runRaw([
+          '-hide_banner',
+          '-i',
+          _long(path),
+          '-map',
+          '0:${info.streamIndex}',
+          '-f',
+          'null',
+          '-'
+        ], timeout: const Duration(seconds: 90));
+        var last = 0.0;
+        for (final m
+            in RegExp(r'time=(\d+):(\d+):([\d.]+)').allMatches(r.stderr)) {
+          last = int.parse(m.group(1)!) * 3600 +
+              int.parse(m.group(2)!) * 60 +
+              double.parse(m.group(3)!);
+        }
+        _diag('PROBE_ESTIMASI_HASIL', 'exit=${r.code} durasi=$last');
+        if (last > 0) return info.withDuration(last);
+      } catch (e) {
+        _diag('PROBE_ESTIMASI_ERROR', '$e');
+      }
+      return null;
+    }
+    return info;
+  }
+
   Future<void> _loadPath(String path) async {
     if (busy || picking) {
       _setStatus('Lagi proses bang, tunggu bentar yak.');
@@ -730,14 +847,15 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       final cacheKey = '$path|${st.size}|${st.modified.millisecondsSinceEpoch}';
       var info = _probeCache[cacheKey];
       if (info == null) {
-        final r = await _runRaw(['-hide_banner', '-i', _long(path)],
-            timeout: const Duration(seconds: 30));
-        info = parseProbe(r.stderr);
+        info = await _probeRobust(path);
         if (info == null) {
-          throw 'Durasi/stream video ga kebaca. Coba file video lain bang.';
+          throw 'Durasi/stream video ga kebaca bang. Cek Pengaturan > Diagnostik > Buka Log yak.';
         }
-        if (_probeCache.length > 20) _probeCache.clear();
-        _probeCache[cacheKey] = info;
+        // Cache cuma probe sukses berdurasi; gagal ora pernah ke-cache.
+        if (info.duration > 0) {
+          if (_probeCache.length > 20) _probeCache.clear();
+          _probeCache[cacheKey] = info;
+        }
       }
       if (gen != _loadGen || !mounted) return;
       _previewCache.clear();
@@ -2706,6 +2824,24 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   ]),
             ),
             _chip('TERBARU', false, null),
+          ]),
+        ])),
+        const SizedBox(height: 12),
+        _panel(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Diagnostik',
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w700, color: t.text)),
+          const SizedBox(height: 2),
+          Text(
+              'Buat cari tahu bug: log probe video, ffmpeg, dan error kesimpen di diagnostik.log. Kalo ada yang gagal, buka/salin log ini terus kirim.',
+              style: TextStyle(fontSize: 11, color: t.muted)),
+          const SizedBox(height: 10),
+          Row(children: [
+            _pillBtn('Buka Log', Icons.description_outlined, _openDiagLog,
+                small: true, width: 120),
+            const SizedBox(width: 8),
+            _pillBtn('Salin Log', Icons.copy_outlined, _copyDiagLog,
+                small: true, width: 120),
           ]),
         ])),
       ]),

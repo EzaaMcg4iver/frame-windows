@@ -92,6 +92,27 @@ Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'VID-20261007-WA0060.mp4':
 ''';
       expect(parseProbe(audioOnly), isNull);
     });
+    test('probe longgar: Duration N/A, disposition, offset bogus', () {
+      const na = '''
+Input #0, matroska,webm, from 'x.mkv':
+  Duration: N/A, start: 0.000000, bitrate: N/A
+  Stream #0:0(und) (default): Video: h264 (High), yuv420p, 1280x720, 30 fps
+''';
+      final info = parseProbe(na)!;
+      expect(info.duration, 0); // caller estimasi via decode null
+      expect(info.width, 1280);
+      expect(info.withDuration(12.5).duration, 12.5);
+      const bogus = '''
+  Duration: 00:00:05.00, start: 99.000000, bitrate: 100 kb/s
+  Stream #0:0[0x1](und): Video: h264, yuv420p, 640x360, 30 fps
+''';
+      expect(parseProbe(bogus)!.duration, 5.0);
+      const alt = '''
+  Duration: 30.92 s, bitrate: 27 kb/s
+  Stream #0:0: Video: h264, yuv420p, 192x144, 8 fps
+''';
+      expect(parseProbe(alt)!.duration, closeTo(30.92, 0.01));
+    });
     test('prefs per-field fallback', () {
       final p = parsePrefs(
           {'quality': '95', 'interval': 999, 'dark': true, 'gpuMode': 'x'},

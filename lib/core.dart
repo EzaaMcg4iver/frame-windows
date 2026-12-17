@@ -82,6 +82,22 @@ class ProbeInfo {
   }
 
   double get aspect => dispW > 0 && dispH > 0 ? dispW / dispH : 16 / 9;
+
+  ProbeInfo withDuration(double d) => ProbeInfo(
+        duration: d,
+        startOffset: startOffset,
+        streamIndex: streamIndex,
+        width: width,
+        height: height,
+        sar: sar,
+        fps: fps,
+        rotation: rotation,
+        codec: codec,
+        pixFmt: pixFmt,
+        isHdr: isHdr,
+        hasAudio: hasAudio,
+        hasSubtitle: hasSubtitle,
+      );
 }
 
 class _Stream {
@@ -96,10 +112,13 @@ class _Stream {
 }
 
 /// Parse output `ffmpeg -hide_banner -i file` (stderr).
-/// Anchor ketat ^\s*Duration: / ^\s*Stream # biar metadata title ora ngeracun
-/// (baris title mulai 'title :' jadi ora match). Format stream ffmpeg baru:
-/// 'Stream #0:0[0x1](und): Video:' — bracket id sebelum bahasa, urutan bebas.
-/// Return null kalau durasi/stream video ora kebaca.
+/// Anchor ^\s*Duration: / ^\s*Stream # biar metadata title ora ngeracun
+/// (baris title mulai 'title :' jadi ora match). Format stream longgar:
+/// 'Stream #0:0[0x1](und): Video:', '(und)[0x1]', '(default)', dll semua
+/// diterima — yang penting anchor Stream # + jenis Video/Audio/Subtitle.
+/// Durasi ora kebaca (N/A) tapi stream video ada: return info duration 0,
+/// caller estimasi durasi via decode null. Null cuma kalau ora ada stream
+/// video valid sama sekali.
 ProbeInfo? parseProbe(String text) {
   double? rawDur;
   var startOffset = 0.0;
@@ -108,8 +127,9 @@ ProbeInfo? parseProbe(String text) {
   _Stream? current;
   final durRe = RegExp(
       r'^\s*Duration:\s*(\d+):(\d+):([\d.]+)(?:\s*,\s*start:\s*(-?[\d.]+))?');
+  final durAltRe = RegExp(r'^\s*Duration:\s*([\d.]+)\s*(?:s|sec)');
   final streamRe = RegExp(
-      r'^\s*Stream #\d+:(\d+)(?:\([^)]*\)|\[[^\]]*\])*:\s*(\w+):\s*([^,\n]+)(.*)$');
+      r'^\s*Stream #\d+:(\d+).*?:\s*(Video|Audio|Subtitle|Data):\s*(.*)$');
   for (final line in text.split('\n')) {
     final dm = durRe.firstMatch(line);
     if (dm != null && rawDur == null) {
@@ -120,6 +140,13 @@ ProbeInfo? parseProbe(String text) {
       if (startOffset < 0) startOffset = 0;
       continue;
     }
+    if (rawDur == null) {
+      final am = durAltRe.firstMatch(line);
+      if (am != null) {
+        rawDur = double.tryParse(am.group(1)!);
+        continue;
+      }
+    }
     final sm = streamRe.firstMatch(line);
     if (sm != null) {
       final kind = sm.group(2)!;
@@ -129,11 +156,11 @@ ProbeInfo? parseProbe(String text) {
         current = null;
         continue;
       }
+      final rest = sm.group(3) ?? '';
       final st = _Stream()
         ..index = int.parse(sm.group(1)!)
-        ..codec = sm.group(3)!.trim().split(' ').first.toLowerCase()
+        ..codec = rest.trim().split(RegExp(r'[\s,(]')).first.toLowerCase()
         ..attachedPic = line.contains('attached pic');
-      final rest = sm.group(4) ?? '';
       // Dimensi: token WxH pertama di bagian format (setelah codec).
       final dimM = RegExp(r'\b(\d{2,5})x(\d{2,5})\b').firstMatch(rest);
       if (dimM != null) {
@@ -174,11 +201,16 @@ ProbeInfo? parseProbe(String text) {
       }
     }
   }
-  if (rawDur == null) return null;
-  final dur = rawDur - startOffset;
+  var dur = (rawDur ?? 0) - startOffset;
+  if (dur <= 0 && (rawDur ?? 0) > 0) {
+    // start offset bogus >= durasi: pake durasi mentah, offset dibuang.
+    dur = rawDur!;
+    startOffset = 0;
+  }
+  if (dur < 0) dur = 0;
   final candidates =
-      streams.where((s) => !s.attachedPic && s.w >= 16 && s.h >= 16).toList();
-  if (candidates.isEmpty || dur <= 0) return null;
+      streams.where((s) => !s.attachedPic && s.w >= 2 && s.h >= 2).toList();
+  if (candidates.isEmpty) return null;
   candidates.sort((a, b) => (b.w * b.h).compareTo(a.w * a.h));
   final main = candidates.first;
   return ProbeInfo(
