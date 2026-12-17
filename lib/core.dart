@@ -119,7 +119,10 @@ class _Stream {
 /// Durasi ora kebaca (N/A) tapi stream video ada: return info duration 0,
 /// caller estimasi durasi via decode null. Null cuma kalau ora ada stream
 /// video valid sama sekali.
-ProbeInfo? parseProbe(String text) {
+ProbeInfo? parseProbe(String rawText) {
+  // ffmpeg Windows stderr CRLF: split('\n') ninggalin \r di ujung baris,
+  // regex stream (.*)$ gagal match \r -> parse NULL. Normalisasi dulu.
+  final text = rawText.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   double? rawDur;
   var startOffset = 0.0;
   final streams = <_Stream>[];
@@ -231,7 +234,8 @@ ProbeInfo? parseProbe(String text) {
 }
 
 /// Durasi dari output ffmpeg -i (buat validasi output potong).
-double? parseDuration(String text) {
+double? parseDuration(String rawText) {
+  final text = rawText.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   final m = RegExp(r'^\s*Duration:\s*(\d+):(\d+):([\d.]+)', multiLine: true)
       .firstMatch(text);
   if (m == null) return null;

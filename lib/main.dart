@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 
-const kVersion = '0.5.1';
+const kVersion = '0.5.2';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();

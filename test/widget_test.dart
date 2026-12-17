@@ -113,6 +113,27 @@ Input #0, matroska,webm, from 'x.mkv':
 ''';
       expect(parseProbe(alt)!.duration, closeTo(30.92, 0.01));
     });
+    test('probe CRLF Windows: stderr log user VID-20261007-WA0060', () {
+      // Exact stderr dari diagnostik.log user, line ending CRLF.
+      const crlf = "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from "
+          "'C:\\Users\\User\\Videos\\VID-20261007-WA0060.mp4':\r\n"
+          "  Metadata:\r\n"
+          "    major_brand     : isom\r\n"
+          "  Duration: 00:00:30.93, start: 0.000000, bitrate: 67 kb/s\r\n"
+          "  Stream #0:0[0x1](eng): Video: h264 (High) (avc1 / 0x31637661), "
+          "yuv420p(progressive), 192x144 [SAR 1:1 DAR 4:3], 33 kb/s, "
+          "8 fps, 8 tbr, 90k tbn (default)\r\n"
+          "  Stream #0:1[0x2](eng): Audio: aac (HE-AACv2) "
+          "(mp4a / 0x6134706D), 44100 Hz, stereo, fltp, 32 kb/s (default)\r\n"
+          "At least one output file must be specified\r\n";
+      final info = parseProbe(crlf)!;
+      expect(info.duration, closeTo(30.93, 0.01));
+      expect(info.width, 192);
+      expect(info.height, 144);
+      expect(info.fps, 8);
+      expect(info.hasAudio, isTrue);
+      expect(parseDuration(crlf), closeTo(30.93, 0.01));
+    });
     test('prefs per-field fallback', () {
       final p = parsePrefs(
           {'quality': '95', 'interval': 999, 'dark': true, 'gpuMode': 'x'},
