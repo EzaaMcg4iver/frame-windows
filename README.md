@@ -1,17 +1,16 @@
 # ConkFrame
 
 Ambil frame PNG/JPG + potong video MP4. Flutter Windows.
-Layout no.5 **Dark Filmstrip**, logo no.3 **Crop Scissors** (mono hitam/putih).
+Layout no.4 **Split Inspector** (preview kiri, panel kartu kanan), logo no.3 **Crop Scissors** (mono hitam/putih).
 
 ## Fitur
 - Buka MP4/MOV/MKV/WEBM/AVI/M4V (tombol / klik preview / drag & drop)
 - Preview frame + play stepping, timeline presisi 0,1 detik
-- Filmstrip 10 thumbnail asli + playhead, klik buat seek
 - Simpan frame PNG/JPG (kualitas 50–100%)
 - Batch full video tiap 0,1 / 0,5 / 1 / 2 / 5 detik + estimasi
 - Potong video Cepat (tanpa re-encode) / Akurat (re-encode)
 - Folder simpan default `Pictures\ConkFrame`, bisa diganti
-- Tema gelap (default) / terang, kesimpen di `%APPDATA%\ConkFrame\theme.txt`
+- Tema terang (default) / gelap, kesimpen di `%APPDATA%\ConkFrame\theme.txt`
 - Updater: cek `https://conk-ecosystem.vercel.app/conkframe/version.json`,
   download installer + install dari dalam app
 

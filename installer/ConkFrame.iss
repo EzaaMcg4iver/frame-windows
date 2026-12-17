@@ -1,6 +1,6 @@
 ; ConkFrame Setup — Inno Setup, dipasang ke Program Files, UAC di awal.
 #define AppName "ConkFrame"
-#define AppVersion "0.4.0"
+#define AppVersion "0.4.1"
 #define AppPublisher "Conk Labs"
 #define AppExeName "ConkFrame.exe"
 #define SourceDir "..\build\windows\x64\runner\Release"

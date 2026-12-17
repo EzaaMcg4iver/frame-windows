@@ -1,8 +1,8 @@
 // ignore_for_file: deprecated_member_use
-// ConkFrame v0.4.0 Flutter Windows — layout no.5 Dark Filmstrip,
+// ConkFrame v0.4.1 Flutter Windows — layout no.4 Split Inspector,
 // logo no.3 Crop Scissors (preview 2026-12-17, pilihan user).
-// Topbar brand+tab pill, preview gede, filmstrip 10 thumbnail asli,
-// timeline, dock kontrol. Mono hitam/putih, tema terang inversi.
+// Topbar terang, preview kiri, panel kartu kanan (tab mini Frame/Potong),
+// icon lingkaran tonal. Mono hitam/putih, tema gelap inversi.
 // ffmpeg.exe wajib sebelahan ConkFrame.exe (installer yang masang).
 import 'dart:async';
 import 'dart:convert';
@@ -12,8 +12,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-const kVersion = '0.4.0';
-const kVersionCode = 4;
+const kVersion = '0.4.1';
+const kVersionCode = 5;
 const kManifestUrl = 'https://conk-ecosystem.vercel.app/conkframe/version.json';
 
 void main() => runApp(const ConkFrameApp());
@@ -31,7 +31,7 @@ class ConkFrameApp extends StatelessWidget {
   }
 }
 
-// Token warna preview no.5 (dark) + inversi mono (terang).
+// Token warna preview no.4 (terang) + inversi mono (gelap).
 class T {
   final bool dark;
   const T(this.dark);
@@ -52,6 +52,12 @@ class T {
   Color get track => dark ? const Color(0xFF333333) : const Color(0xFFDDDDDD);
   Color get fill => dark ? Colors.white : const Color(0xFF111111);
   Color get emptyBg => dark ? const Color(0xFF111111) : const Color(0xFFF6F6F6);
+  Color get topbar => dark ? const Color(0xFF111111) : const Color(0xFFFAFAFA);
+  Color get inspector => dark ? const Color(0xFF141414) : const Color(0xFFF6F6F6);
+  Color get iconBtn => dark ? const Color(0xFF1C1C1C) : const Color(0xFFF0F0F0);
+  Color get timeBox => dark ? const Color(0xFF1C1C1C) : const Color(0xFFEEEEEE);
+  Color get divider => dark ? const Color(0xFF262626) : const Color(0xFFE5E5E5);
+  Color get lab => dark ? const Color(0xFF777777) : const Color(0xFF999999);
 }
 
 String fmtTime(double t) {
@@ -72,7 +78,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   static const _dropChannel = MethodChannel('conkframe/drop');
 
-  bool dark = true;
+  bool dark = false;
   int menu = 0; // 0 Ambil Frame, 1 Potong Video
   String? file;
   String fileName = '';
@@ -85,14 +91,12 @@ class _HomePageState extends State<HomePage> {
   String outDir = '';
   String status = 'Siap. Buka video MP4 dulu bang.';
   Uint8List? previewBytes;
-  List<Uint8List> strip = const [];
   Timer? _playTimer, _previewDebounce;
-  int _previewGen = 0, _stripGen = 0;
+  int _previewGen = 0;
 
   T get t => T(dark);
   bool get hasFile => file != null;
   double get frac => duration > 0 ? (pos / duration).clamp(0, 1) : 0;
-  int get stripActive => duration > 0 ? math.min(9, (frac * 10).floor()) : -1;
   int get batchEst => interval > 0 && batchEnd > batchStart
       ? ((batchEnd - batchStart) / interval).floor() + 1
       : 0;
@@ -121,9 +125,9 @@ class _HomePageState extends State<HomePage> {
     final profile = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '.';
     outDir = '$profile${Platform.pathSeparator}Pictures${Platform.pathSeparator}ConkFrame';
     try {
-      dark = _themeFile.readAsStringSync().trim() != 'terang';
+      dark = _themeFile.readAsStringSync().trim() == 'gelap';
     } catch (_) {
-      dark = true; // default Dark Filmstrip no.5
+      dark = false; // default terang Split Inspector no.4
     }
     _dropChannel.setMethodCallHandler((call) async {
       if (call.method == 'droppedFile' && call.arguments is String) {
@@ -247,13 +251,11 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
         cutStart = 0;
         cutEnd = dur;
         previewBytes = null;
-        strip = const [];
         playing = false;
         busy = false;
         status = 'Video kebuka. Geser slider, presisi 0,1 detik.';
       });
       _requestPreview();
-      _requestStrip(path, dur);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -264,7 +266,7 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
     }
   }
 
-  // ---------- preview + filmstrip ----------
+  // ---------- preview ----------
   void _requestPreview() {
     final f = file;
     if (f == null) return;
@@ -286,28 +288,6 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
     });
   }
 
-  Future<void> _requestStrip(String f, double dur) async {
-    final gen = ++_stripGen;
-    final imgs = <Uint8List>[];
-    for (var i = 0; i < 10; i++) {
-      if (gen != _stripGen) return;
-      final at = dur * (i + 0.5) / 10;
-      final tmp = '${Directory.systemTemp.path}${Platform.pathSeparator}conkframe-strip-$gen-$i.jpg';
-      try {
-        await _ffmpegOk([
-          '-hide_banner', '-loglevel', 'error',
-          '-ss', at.toStringAsFixed(3), '-i', f,
-          '-frames:v', '1', '-vf', 'scale=320:-2', '-q:v', '4', '-y', tmp,
-        ]);
-        imgs.add(await File(tmp).readAsBytes());
-      } catch (_) {
-        return;
-      }
-    }
-    if (gen == _stripGen && mounted && imgs.length == 10) {
-      setState(() => strip = imgs);
-    }
-  }
 
   void _seek(double v) {
     setState(() => pos = ((v * 10).round() / 10).clamp(0, math.max(0, duration)));
@@ -546,7 +526,7 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
     }
   }
 
-  // ---------- UI pieces ----------
+  // ---------- UI pieces (no.4 Split Inspector) ----------
   Widget _pillBtn(String label, IconData icon, VoidCallback? onTap,
       {bool primary = false, bool small = false, double? width}) {
     final enabled = onTap != null;
@@ -571,13 +551,16 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
                       ? const Color(0xFF777777)
                       : (primary ? t.activeText : t.text)),
               const SizedBox(width: 6),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: !enabled
-                          ? const Color(0xFF777777)
-                          : (primary ? t.activeText : t.text))),
+              Flexible(
+                child: Text(label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: !enabled
+                            ? const Color(0xFF777777)
+                            : (primary ? t.activeText : t.text))),
+              ),
             ]),
           ),
         ),
@@ -615,7 +598,8 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
     );
   }
 
-  Widget _tab(String label, IconData icon, int idx) {
+  // Tab mini di atas panel inspector: Frame / Potong (preview no.4).
+  Widget _miniTab(String label, IconData icon, int idx) {
     final active = menu == idx;
     return Expanded(
       child: Material(
@@ -625,13 +609,13 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
           customBorder: const StadiumBorder(),
           onTap: () => setState(() => menu = idx),
           child: SizedBox(
-            height: 34,
+            height: 30,
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, size: 16, color: active ? t.activeText : t.tabText),
+              Icon(icon, size: 15, color: active ? t.activeText : t.tabText),
               const SizedBox(width: 5),
               Text(label,
                   style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                       color: active ? t.activeText : t.tabText)),
             ]),
@@ -641,11 +625,12 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
     );
   }
 
+  // Icon lingkaran tonal (preview no.4: .iconbtn #f0f0f0).
   Widget _circleBtn(IconData icon, VoidCallback onTap, String tip) {
     return Tooltip(
       message: tip,
       child: Material(
-        color: t.btn,
+        color: t.iconBtn,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -656,6 +641,13 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
       ),
     );
   }
+
+  Widget _lab(String s) => Text(s,
+      style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.2,
+          color: t.lab));
 
   SliderThemeData get _sliderTheme => SliderThemeData(
         trackHeight: 5,
@@ -671,10 +663,11 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
     return Scaffold(
       backgroundColor: t.bg,
       body: Column(children: [
-        // ================= TOPBAR no.5 =================
+        // ================= TOPBAR no.4 (light #fafafa) =================
         Container(
           height: 58,
           decoration: BoxDecoration(
+              color: t.topbar,
               border: Border(bottom: BorderSide(color: t.barBorder))),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           child: Row(children: [
@@ -686,26 +679,15 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
                 style: TextStyle(
                     fontSize: 15, fontWeight: FontWeight.w800, color: t.text)),
             const SizedBox(width: 10),
-            Container(
-              width: 292,
-              height: 36,
-              padding: const EdgeInsets.all(4),
-              decoration:
-                  BoxDecoration(color: t.tabs, borderRadius: BorderRadius.circular(18)),
-              child: Row(children: [
-                _tab('Ambil Frame', Icons.center_focus_weak, 0),
-                const SizedBox(width: 4),
-                _tab('Potong Video', Icons.content_cut, 1),
-              ]),
+            Flexible(
+              child: Text(
+                  hasFile
+                      ? '$fileName  •  ${fileMeta.split('•').first.trim()}'
+                      : 'Video ke foto',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: t.muted)),
             ),
             const Spacer(),
-            if (hasFile)
-              Flexible(
-                child: Text('$fileName  •  $fileMeta',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: t.muted)),
-              ),
-            const SizedBox(width: 10),
             _circleBtn(Icons.system_update_alt, () => _checkUpdate(), 'Cek update'),
             const SizedBox(width: 10),
             _circleBtn(dark ? Icons.light_mode : Icons.dark_mode, () {
@@ -721,318 +703,285 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }
           ]),
         ),
 
-        // ================= MAIN =================
+        // ================= SPLIT: preview kiri + inspector kanan =================
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              // Preview gede
-              Expanded(
-                child: GestureDetector(
-                  onTap: hasFile ? null : _openFile,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: previewBytes != null ? Colors.black : t.emptyBg,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Stack(fit: StackFit.expand, children: [
-                      if (previewBytes != null)
-                        Image.memory(previewBytes!, fit: BoxFit.contain, gaplessPlayback: true)
-                      else
-                        Center(
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            Image.asset(
-                                dark
-                                    ? 'assets/conkframe-logo-white.png'
-                                    : 'assets/conkframe-logo-black.png',
-                                width: 72, height: 72),
-                            const SizedBox(height: 8),
-                            Text(hasFile ? 'Memuat preview…' : 'Belum ada video',
-                                style: TextStyle(
-                                    fontSize: 17, fontWeight: FontWeight.w800, color: t.text)),
-                            const SizedBox(height: 8),
-                            Text(
-                                hasFile
-                                    ? 'Sebentar bang, frame lagi diambil'
-                                    : 'Klik area ini buat pilih video\natau drag & drop file ke sini',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 12, color: t.muted)),
-                          ]),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // ---- Kiri: preview + timeline + status ----
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: hasFile ? null : _openFile,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: previewBytes != null ? Colors.black : t.emptyBg,
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                      if (hasFile)
-                        Positioned(
-                          left: 12, bottom: 12,
-                          child: Container(
-                            width: 172, height: 32,
-                            decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.65),
-                                borderRadius: BorderRadius.circular(16)),
-                            alignment: Alignment.center,
-                            child: Text('${fmtTime(pos)} / ${fmtTime(duration)}',
-                                style: const TextStyle(
-                                    fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
-                          ),
-                        ),
-                      if (hasFile)
-                        Positioned(
-                          right: 12, bottom: 12,
-                          child: Material(
-                            color: Colors.white,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: _togglePlay,
-                              child: SizedBox(
-                                width: 34, height: 34,
-                                child: Icon(playing ? Icons.pause : Icons.play_arrow,
-                                    size: 18, color: const Color(0xFF111111)),
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(fit: StackFit.expand, children: [
+                          if (previewBytes != null)
+                            Image.memory(previewBytes!, fit: BoxFit.contain, gaplessPlayback: true)
+                          else
+                            Center(
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Image.asset(
+                                    dark
+                                        ? 'assets/conkframe-logo-white.png'
+                                        : 'assets/conkframe-logo-black.png',
+                                    width: 72, height: 72),
+                                const SizedBox(height: 8),
+                                Text(hasFile ? 'Memuat preview…' : 'Belum ada video',
+                                    style: TextStyle(
+                                        fontSize: 17, fontWeight: FontWeight.w800, color: t.text)),
+                                const SizedBox(height: 8),
+                                Text(
+                                    hasFile
+                                        ? 'Sebentar bang, frame lagi diambil'
+                                        : 'Klik area ini buat pilih video\natau drag & drop file ke sini',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 12, color: t.muted)),
+                              ]),
+                            ),
+                          if (hasFile)
+                            Positioned(
+                              left: 12, bottom: 12,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                                decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.65),
+                                    borderRadius: BorderRadius.circular(16)),
+                                child: Text('${fmtTime(pos)} / ${fmtTime(duration)}',
+                                    style: const TextStyle(
+                                        fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
                               ),
                             ),
-                          ),
-                        ),
-                    ]),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 11),
-
-              // Filmstrip
-              SizedBox(
-                height: 32,
-                child: LayoutBuilder(builder: (context, c) {
-                  return GestureDetector(
-                    onTapDown: hasFile
-                        ? (d) => _seek((d.localPosition.dx / c.maxWidth).clamp(0, 1) * duration)
-                        : null,
-                    child: Stack(clipBehavior: Clip.none, children: [
-                      Row(children: [
-                        for (var i = 0; i < 10; i++) ...[
-                          if (i > 0) const SizedBox(width: 5),
-                          Expanded(
-                            child: Opacity(
-                              opacity: strip.length == 10
-                                  ? (i == stripActive ? 1 : 0.55)
-                                  : 0.35,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: i == stripActive && strip.length == 10
-                                      ? Border.all(color: t.fill, width: 2)
-                                      : null,
-                                  gradient: strip.length == 10
-                                      ? null
-                                      : const LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: [Color(0xFF9DB3C8), Color(0xFF6D7F63)]),
-                                  image: strip.length == 10
-                                      ? DecorationImage(
-                                          image: MemoryImage(strip[i]), fit: BoxFit.cover)
-                                      : null,
+                          if (hasFile)
+                            Positioned(
+                              right: 12, bottom: 12,
+                              child: Material(
+                                color: Colors.white,
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: _togglePlay,
+                                  child: SizedBox(
+                                    width: 34, height: 34,
+                                    child: Icon(playing ? Icons.pause : Icons.play_arrow,
+                                        size: 18, color: const Color(0xFF111111)),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ]),
-                      if (hasFile)
-                        Positioned(
-                          left: frac * (c.maxWidth - 3),
-                          top: -3, bottom: -3,
-                          child: Container(
-                            width: 3,
-                            decoration: BoxDecoration(
-                                color: t.fill, borderRadius: BorderRadius.circular(2)),
-                          ),
-                        ),
-                    ]),
-                  );
-                }),
-              ),
-              const SizedBox(height: 11),
-
-              // Timeline
-              Row(children: [
-                Text(fmtTime(pos),
-                    style: TextStyle(
-                        fontSize: 11, fontWeight: FontWeight.w700, color: t.muted)),
-                Expanded(
-                  child: SliderTheme(
-                    data: _sliderTheme,
-                    child: Slider(
-                      min: 0,
-                      max: math.max(duration, 0.1),
-                      value: pos.clamp(0, math.max(duration, 0.1)),
-                      onChanged: hasFile
-                          ? (v) {
-                              if (playing) _togglePlay();
-                              _seek(v);
-                            }
-                          : null,
+                        ]),
+                      ),
                     ),
                   ),
-                ),
-                Text(fmtTime(duration),
-                    style: TextStyle(
-                        fontSize: 11, fontWeight: FontWeight.w700, color: t.muted)),
-              ]),
-              const SizedBox(height: 11),
+                  const SizedBox(height: 11),
 
-              // Dock kontrol
-              Container(
-                decoration: BoxDecoration(
-                  color: t.dock,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: t.dockBorder),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                child: menu == 0 ? _frameDock() : _cutDock(),
-              ),
-              const SizedBox(height: 11),
+                  // Timeline
+                  Row(children: [
+                    Text(fmtTime(pos),
+                        style: TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.w700, color: t.muted)),
+                    Expanded(
+                      child: SliderTheme(
+                        data: _sliderTheme,
+                        child: Slider(
+                          min: 0,
+                          max: math.max(duration, 0.1),
+                          value: pos.clamp(0, math.max(duration, 0.1)),
+                          onChanged: hasFile
+                              ? (v) {
+                                  if (playing) _togglePlay();
+                                  _seek(v);
+                                }
+                              : null,
+                        ),
+                      ),
+                    ),
+                    Text(fmtTime(duration),
+                        style: TextStyle(
+                            fontSize: 11, fontWeight: FontWeight.w700, color: t.muted)),
+                  ]),
+                  const SizedBox(height: 11),
 
-              // Status + folder
-              Row(children: [
-                Expanded(
-                  child: Text('${busy ? '⏳ ' : '● '}$status',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: t.muted)),
-                ),
-                InkWell(
-                  onTap: () async {
-                    final picked = await _pickFolder();
-                    if (picked != null) {
-                      setState(() => outDir = picked);
-                      _setStatus('Folder simpan diganti.');
-                    }
-                  },
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.folder_outlined, size: 14, color: t.muted),
-                    const SizedBox(width: 6),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 260),
-                      child: Text(outDir,
+                  // Status + folder simpan (klik folder buat ganti)
+                  Row(children: [
+                    Flexible(
+                      child: Text('${busy ? '⏳ ' : '● '}$status',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11, color: t.muted)),
                     ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: () async {
+                        final picked = await _pickFolder();
+                        if (picked != null) {
+                          setState(() => outDir = picked);
+                          _setStatus('Folder simpan diganti.');
+                        }
+                      },
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text('·  ',
+                            style: TextStyle(fontSize: 11, color: t.muted)),
+                        Icon(Icons.folder_outlined, size: 14, color: t.muted),
+                        const SizedBox(width: 6),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          child: Text(outDir,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: t.muted)),
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+
+            // ---- Kanan: panel kartu inspector ----
+            Container(
+              width: 300,
+              margin: const EdgeInsets.fromLTRB(0, 14, 14, 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+              decoration: BoxDecoration(
+                color: t.inspector,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(
+                  height: 36,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                      color: t.tabs, borderRadius: BorderRadius.circular(18)),
+                  child: Row(children: [
+                    _miniTab('Frame', Icons.center_focus_weak, 0),
+                    const SizedBox(width: 2),
+                    _miniTab('Potong', Icons.content_cut, 1),
                   ]),
                 ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: menu == 0 ? _frameInspector() : _cutInspector(),
+                ),
               ]),
-            ]),
-          ),
+            ),
+          ]),
         ),
       ]),
     );
   }
 
-  Widget _frameDock() {
+  Widget _frameInspector() {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _lab('FORMAT'),
+      const SizedBox(height: 7),
       Row(children: [
-        _chip('PNG', formatPng, () => setState(() => formatPng = true), width: 64),
+        Expanded(
+            child: _chip('PNG', formatPng, () => setState(() => formatPng = true))),
         const SizedBox(width: 7),
-        _chip('JPG', !formatPng, () => setState(() => formatPng = false), width: 64),
-        const SizedBox(width: 7),
-        if (formatPng)
-          Text('Kualitas ${quality.round()}%',
-              style: TextStyle(fontSize: 11, color: t.muted))
-        else
-          SizedBox(
-            width: 210,
-            child: Row(children: [
-              Text('Kualitas ${quality.round()}%',
-                  style: TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, color: t.muted)),
-              Expanded(
-                child: SliderTheme(
-                  data: _sliderTheme,
-                  child: Slider(
-                    min: 50, max: 100, value: quality,
-                    onChanged: (v) => setState(() => quality = v),
-                  ),
-                ),
-              ),
-            ]),
-          ),
-        const Spacer(),
-        _pillBtn('Simpan Frame', Icons.image_outlined,
-            hasFile && !busy ? _saveFrame : null, primary: true, width: 152),
+        Expanded(
+            child: _chip('JPG', !formatPng, () => setState(() => formatPng = false))),
       ]),
-      const SizedBox(height: 9),
-      Row(children: [
-        Text('Batch tiap',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: t.muted)),
-        const SizedBox(width: 7),
+      const SizedBox(height: 10),
+      _lab('KUALITAS JPG · ${quality.round()}%'),
+      SliderTheme(
+        data: _sliderTheme,
+        child: Slider(
+          min: 50, max: 100, value: quality,
+          onChanged: (v) => setState(() => quality = v),
+        ),
+      ),
+      _pillBtn('Simpan Frame', Icons.image_outlined,
+          hasFile && !busy ? _saveFrame : null, primary: true),
+      const SizedBox(height: 10),
+      Container(height: 1, color: t.divider),
+      const SizedBox(height: 10),
+      _lab('BATCH TIAP'),
+      const SizedBox(height: 7),
+      Wrap(spacing: 7, runSpacing: 7, children: [
         _chip('0,1', interval == 0.1, () => setState(() => interval = 0.1),
             small: true, width: 52),
-        const SizedBox(width: 7),
         _chip('0,5', interval == 0.5, () => setState(() => interval = 0.5),
             small: true, width: 52),
-        const SizedBox(width: 7),
         _chip('1', interval == 1, () => setState(() => interval = 1),
             small: true, width: 44),
-        const SizedBox(width: 7),
         _chip('2', interval == 2, () => setState(() => interval = 2),
             small: true, width: 44),
-        const SizedBox(width: 7),
         _chip('5 dtk', interval == 5, () => setState(() => interval = 5),
             small: true, width: 64),
-        const Spacer(),
-        _pillBtn('Ambil Batch', Icons.layers_outlined,
-            hasFile && !busy ? _saveBatch : null, width: 140),
       ]),
-      const SizedBox(height: 9),
-      Text('$batchLabel  •  $outDir',
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 11, color: t.muted)),
+      const SizedBox(height: 7),
+      Text(batchLabel, style: TextStyle(fontSize: 11, color: t.muted)),
+      const Spacer(),
+      _pillBtn('Ambil Batch', Icons.layers_outlined,
+          hasFile && !busy ? _saveBatch : null),
     ]);
   }
 
-  Widget _cutDock() {
+  Widget _timeBox(double v) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+          color: t.timeBox, borderRadius: BorderRadius.circular(10)),
+      child: Text(fmtTime(v),
+          style: TextStyle(
+              fontSize: 14, fontWeight: FontWeight.w800, color: t.text)),
+    );
+  }
+
+  Widget _cutInspector() {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _lab('TITIK MULAI'),
+      const SizedBox(height: 7),
+      _timeBox(cutStart),
+      const SizedBox(height: 7),
+      _pillBtn('Set dari Posisi', Icons.gps_fixed,
+          hasFile
+              ? () => setState(() {
+                    cutStart = pos;
+                    if (cutEnd < cutStart) cutEnd = cutStart;
+                  })
+              : null),
+      const SizedBox(height: 10),
+      _lab('TITIK SELESAI'),
+      const SizedBox(height: 7),
+      _timeBox(cutEnd),
+      const SizedBox(height: 7),
+      _pillBtn('Set dari Posisi', Icons.gps_fixed,
+          hasFile
+              ? () => setState(() {
+                    cutEnd = pos;
+                    if (cutStart > cutEnd) cutStart = cutEnd;
+                  })
+              : null),
+      const SizedBox(height: 7),
+      Text('Durasi ${fmtDur(cutEnd - cutStart)} dtk',
+          style: TextStyle(fontSize: 11, color: t.muted)),
+      const SizedBox(height: 10),
+      _lab('MODE'),
+      const SizedBox(height: 7),
       Row(children: [
         Expanded(
-          child: Text(cutLabel,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: t.text)),
-        ),
-        _chip('Cepat', cutFast, () => setState(() => cutFast = true),
-            icon: Icons.bolt, width: 92),
-        const SizedBox(width: 7),
-        _chip('Akurat', !cutFast, () => setState(() => cutFast = false),
-            icon: Icons.gps_fixed, width: 98),
-        const SizedBox(width: 7),
-        _pillBtn('Potong Video', Icons.content_cut,
-            hasFile && !busy ? _doCut : null, primary: true, width: 156),
-      ]),
-      const SizedBox(height: 9),
-      Row(children: [
-        _pillBtn('Set Mulai dari Posisi', Icons.gps_fixed,
-            hasFile
-                ? () => setState(() {
-                      cutStart = pos;
-                      if (cutEnd < cutStart) cutEnd = cutStart;
-                    })
-                : null,
-            small: true, width: 190),
-        const SizedBox(width: 7),
-        _pillBtn('Set Selesai dari Posisi', Icons.gps_fixed,
-            hasFile
-                ? () => setState(() {
-                      cutEnd = pos;
-                      if (cutStart > cutEnd) cutStart = cutEnd;
-                    })
-                : null,
-            small: true, width: 202),
+            child: _chip('Cepat', cutFast, () => setState(() => cutFast = true),
+                icon: Icons.bolt)),
         const SizedBox(width: 7),
         Expanded(
-          child: Text(
-              cutFast
-                  ? 'Cepat: tanpa re-encode, ikut keyframe'
-                  : 'Akurat: re-encode, presisi 0,1 detik',
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: t.muted)),
-        ),
+            child: _chip('Akurat', !cutFast, () => setState(() => cutFast = false),
+                icon: Icons.gps_fixed)),
       ]),
+      const SizedBox(height: 7),
+      Text(
+          cutFast
+              ? 'Cepat: tanpa re-encode, ikut keyframe'
+              : 'Akurat: re-encode, presisi 0,1 detik',
+          style: TextStyle(fontSize: 11, color: t.muted)),
+      // Spacer: tombol Potong ga mepet bawah panel (flaw preview no.4).
+      const Spacer(),
+      _pillBtn('Potong Video', Icons.content_cut,
+          hasFile && !busy ? _doCut : null, primary: true),
     ]);
   }
 }
