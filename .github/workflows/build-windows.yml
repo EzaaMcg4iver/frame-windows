@@ -46,11 +46,18 @@ jobs:
       - name: Download ffmpeg (essentials) + taruh sebelahan exe
         shell: pwsh
         run: |
-          $url = 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip'
-          Invoke-WebRequest $url -OutFile ffmpeg.zip
+          $urls = @('https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip', 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip')
+          $ok = $false
+          foreach ($url in $urls) {
+            for ($i = 1; $i -le 3; $i++) {
+              try { Invoke-WebRequest $url -OutFile ffmpeg.zip; $ok = $true; break } catch { Start-Sleep 10 }
+            }
+            if ($ok) { break }
+          }
+          if (-not $ok) { throw 'ffmpeg download failed from all mirrors' }
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract
           $ff = Get-ChildItem ffmpeg-extract -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          $lic = Get-ChildItem ffmpeg-extract -Recurse -Filter LICENSE | Select-Object -First 1
+          $lic = Get-ChildItem ffmpeg-extract -Recurse | Where-Object { $_.Name -like 'LICENSE*' } | Select-Object -First 1
           $rel = 'build\windows\x64\runner\Release'
           Copy-Item $ff.FullName "$rel\ffmpeg.exe"
           if ($lic) { Copy-Item $lic.FullName "$rel\LICENSE-ffmpeg.txt" }
