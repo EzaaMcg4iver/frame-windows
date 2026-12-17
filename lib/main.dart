@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 
-const kVersion = '0.5.3';
+const kVersion = '0.5.4';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -176,6 +176,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool get gpuUsable => p.gpuMode == 'on' || (p.gpuMode == 'auto' && qsvDecode);
   List<String> get _hwArgs =>
       gpuUsable && Platform.isWindows ? ['-hwaccel', 'qsv'] : const [];
+
+  // Decode QSV ngasih surface qsv ke filter graph; filter CPU (scale/fps/
+  // format) ora bisa nerima langsung ('Impossible to convert formats
+  // src qsv -> dst yuv420p', exit -40 di Workpro). Download dulu ke nv12.
+  String _vf(bool hw, List<String> filters) =>
+      [if (hw) 'hwdownload,format=nv12', ...filters].join(',');
 
   String get _ffmpeg {
     if (_ffmpegCache != null) return _ffmpegCache!;
@@ -390,7 +396,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _setStatus(String s) {
-    if (s.contains('Gagal') || s.contains('gagal')) _diag('STATUS', s);
+    if (s.contains('Gagal') ||
+        s.contains('gagal') ||
+        s.contains('kesimpan') ||
+        s.contains('kepotong')) {
+      _diag('STATUS', s);
+    }
     if (mounted) setState(() => status = s);
   }
 
@@ -975,7 +986,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             '-frames:v',
             '1',
             '-vf',
-            _previewFilter().join(','),
+            _vf(hw, _previewFilter()),
             '-q:v',
             '5',
             '-y',
@@ -1003,7 +1014,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   '-frames:v',
                   '1',
                   '-vf',
-                  "scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease",
+                  _vf(hw, [
+                    "scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease"
+                  ]),
                   '-q:v',
                   '5',
                   '-y',
@@ -1143,9 +1156,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             '0:${pr.streamIndex}',
             '-frames:v',
             '1',
-            if (_imageFilter(png: snapPng).isNotEmpty) ...[
+            if (hw || _imageFilter(png: snapPng).isNotEmpty) ...[
               '-vf',
-              _imageFilter(png: snapPng).join(',')
+              _vf(hw, _imageFilter(png: snapPng))
             ],
             if (snapPng && p.pngFast) ...['-compression_level', '1'],
             if (!snapPng) ...['-q:v', '$snapQ'],
@@ -1172,6 +1185,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   '0:${pr.streamIndex}',
                   '-frames:v',
                   '1',
+                  if (hw) ...['-vf', _vf(hw, const [])],
                   if (!snapPng) ...['-q:v', '$snapQ'],
                   '-y',
                   _long(partial!),
@@ -1247,10 +1261,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       final base =
           '$snapStem-frames-${_stamp(snapStart)}-tiap${fmtDur(snapEff).replaceAll(',', '_')}dtk-$modeTag';
       partialDir = _claimPartialDir(snapOut, base);
-      final vf = [
+      final vfList = [
         ..._imageFilter(png: snapPng),
         'fps=${(1 / snapEff).toStringAsFixed(6)}:round=near:eof_action=pass',
-      ].join(',');
+      ];
       List<String> build(bool hw) => [
             '-hide_banner',
             '-loglevel',
@@ -1269,7 +1283,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             '-map',
             '0:${pr.streamIndex}',
             '-vf',
-            vf,
+            _vf(hw, vfList),
             if (snapPng && p.pngFast) ...['-compression_level', '1'],
             if (!snapPng) ...['-q:v', '$snapQ'],
             '-y',
@@ -1282,8 +1296,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       } catch (_) {
         if (!pr.isHdr || _cancelled) rethrow;
         await _cleanDirContents(partialDir);
-        final vf2 =
-            'fps=${(1 / snapEff).toStringAsFixed(6)}:round=near:eof_action=pass';
+        final vf2 = [
+          'fps=${(1 / snapEff).toStringAsFixed(6)}:round=near:eof_action=pass'
+        ];
         await _ffmpegProgress(
             (hw) => [
                   '-hide_banner',
@@ -1302,7 +1317,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   '-map',
                   '0:${pr.streamIndex}',
                   '-vf',
-                  vf2,
+                  _vf(hw, vf2),
                   if (!snapPng) ...['-q:v', '$snapQ'],
                   '-y',
                   _long('$partialDir${Platform.pathSeparator}frame-%04d.$ext'),
@@ -1370,7 +1385,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             '-loglevel',
             'error',
             '-stats',
-            if (hw) ..._hwArgs,
+            if (hw && !snapFast) ..._hwArgs,
             '-threads',
             '6',
             '-ss',
@@ -1396,7 +1411,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               '0:a?',
               if (subs && pr.hasSubtitle) ...['-map', '0:s?'],
               '-vf',
-              [
+              _vf(hw, [
                 if (pr.sar != 1) "scale=trunc(iw*${pr.sar}/2)*2:ih,setsar=1",
                 if (pr.isHdr)
                   'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,'
@@ -1404,7 +1419,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
                 'format=yuv420p',
                 'fps=${fps > 0 ? fps : 30}',
-              ].join(','),
+              ]),
               if (gpu) ...[
                 '-c:v',
                 'h264_qsv',
