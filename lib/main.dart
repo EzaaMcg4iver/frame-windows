@@ -1,3 +1,4 @@
+// ignore_for_file: deprecated_member_use
 // ConkFrame v0.4.0 Flutter Windows — layout no.5 Dark Filmstrip,
 // logo no.3 Crop Scissors (preview 2026-12-17, pilihan user).
 // Topbar brand+tab pill, preview gede, filmstrip 10 thumbnail asli,
