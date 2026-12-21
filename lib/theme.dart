@@ -15,8 +15,6 @@ class T extends ThemeExtension<T> {
       dark ? const Color(0xFF2C2C35) : const Color(0xFFE4E4EA);
   Color get borderHover =>
       dark ? const Color(0xFF3A3A46) : const Color(0xFFC9C9D4);
-  Color get tabs => container;
-  Color get tabText => muted;
   Color get activeBg =>
       dark ? const Color(0xFFFFFFFF) : const Color(0xFF111114);
   Color get activeText =>
@@ -33,13 +31,9 @@ class T extends ThemeExtension<T> {
   Color get track => container;
   Color get fill => text;
   Color get emptyBg => container;
-  Color get topbar => bg;
-  Color get inspector => card;
-  Color get iconBtn => card;
   Color get timeBox => card;
   Color get divider => barBorder;
   Color get lab => text;
-  Color get warn => text;
 
   ThemeData material() {
     final base = dark ? ThemeData.dark() : ThemeData.light();
@@ -81,7 +75,8 @@ class T extends ThemeExtension<T> {
 
 /// Token layout Music: page pad 20, section gap 16. Radius
 /// disamain patokan button Open/Copy/Clear: card+kontrol 16,
-/// kecil 12, nav pill 999. Ukuran: header+primary 40, small 36,
+/// kecil 12, nav pill 999. Ukuran: action header semua page +
+/// primary 40 (kBtnHeight), small 36,
 /// chip 34, nav 48 (pill Music), icon nav 22.
 const kPagePad = 20.0;
 const kSectionGap = 16.0;
@@ -98,23 +93,28 @@ const kIconBtn = 17.0;
 const kFontFallback = ['Segoe UI', 'Arial', 'sans-serif'];
 const tabular = [FontFeature.tabularFigures()];
 
-/// Satu helper teks buat semua UI (sistem Music).
-/// Skala: judul 30, body 13, sekunder 12.5, kontrol 13, label 11-12.
+/// Satu helper teks buat semua UI (sistem Music) — ora ada
+/// TextStyle inline di page. Skala terkunci: 11 / 12.5 / 13 /
+/// 14 / 30 (judul row 13, nav+judul kosong 14, judul page+stat 30).
 /// Weight cuma Inter Regular (w400) + Medium (w500).
 TextStyle ts(T t, double size,
     {FontWeight weight = FontWeight.w400,
     Color? color,
     bool tab = false,
     double? height,
-    double? letterSpacing}) {
+    double? letterSpacing,
+    String fontFamily = 'Inter',
+    List<String>? fontFamilyFallback,
+    List<Shadow>? shadows}) {
   return TextStyle(
-    fontFamily: 'Inter',
-    fontFamilyFallback: kFontFallback,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback ?? kFontFallback,
     fontSize: size,
     fontWeight: weight,
     color: color ?? t.text,
     height: height,
     letterSpacing: letterSpacing,
     fontFeatures: tab ? tabular : null,
+    shadows: shadows,
   );
 }
