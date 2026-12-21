@@ -135,7 +135,10 @@ bool Win32Window::Create(const std::wstring& title,
   double scale_factor = dpi / 96.0;
 
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+      window_class, title.c_str(),
+      // Custom title bar Flutter kayak Music: tanpa WS_CAPTION sejak lahir.
+      WS_OVERLAPPED | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX |
+          WS_SYSMENU,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
       nullptr, nullptr, GetModuleHandle(nullptr), this);
@@ -179,6 +182,26 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_NCACTIVATE:
+      return TRUE;
+    case WM_NCPAINT:
+      return 0;
+    case WM_NCCALCSIZE: {
+      if (wparam == TRUE) {
+        const LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
+        if (!(style & WS_THICKFRAME)) return 0;
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+        RECT& r = params->rgrc[0];
+        const int fx = GetSystemMetrics(SM_CXSIZEFRAME) +
+                       GetSystemMetrics(SM_CXPADDEDBORDER);
+        const int fy = GetSystemMetrics(SM_CYSIZEFRAME) +
+                       GetSystemMetrics(SM_CXPADDEDBORDER);
+        r.left += fx; r.right -= fx; r.bottom -= fy;
+        if (IsZoomed(hwnd)) r.top += fy;
+        return 0;
+      }
+      break;
+    }
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

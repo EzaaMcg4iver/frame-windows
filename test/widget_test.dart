@@ -218,6 +218,10 @@ Input #0, matroska,webm, from 'x.mkv':
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const FrameApp());
     expect(find.text('Frame'), findsOneWidget);
+    expect(find.text('Ciutkan'), findsOneWidget);
+    expect(find.text('Gelap'), findsOneWidget);
+    expect(find.text('Buka Video'), findsNothing);
+    expect(find.text('EKSPOR 14 HARI TERAKHIR'), findsOneWidget);
     for (final label in [
       'Beranda',
       'Convert MP4 → PNG',
@@ -241,7 +245,7 @@ Input #0, matroska,webm, from 'x.mkv':
     expect(find.text('4:5'), findsOneWidget);
     await tester.tap(find.text('Pengaturan').first);
     await tester.pump();
-    expect(find.text('Tema, folder simpan, dan performa.'), findsOneWidget);
+    expect(find.text('Tema, folder, performa, diagnostik.'), findsOneWidget);
     expect(find.textContaining('Terang'), findsWidgets);
     expect(find.text('Sistem'), findsOneWidget);
   });

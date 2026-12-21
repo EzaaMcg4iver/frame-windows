@@ -47,7 +47,27 @@ bool FlutterWindow::OnCreate() {
   window_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
-        if (call.method_name() == "setDark") {
+        HWND hwnd = GetHandle();
+        const std::string& method = call.method_name();
+        if (method == "drag") {
+          ReleaseCapture();
+          SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          result->Success();
+        } else if (method == "resizeTop") {
+          ReleaseCapture();
+          SendMessage(hwnd, WM_NCLBUTTONDOWN, HTTOP, 0);
+          result->Success();
+        } else if (method == "minimize") {
+          PostMessage(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+          result->Success();
+        } else if (method == "maximizeToggle") {
+          const bool zoomed = IsZoomed(hwnd);
+          PostMessage(hwnd, WM_SYSCOMMAND, zoomed ? SC_RESTORE : SC_MAXIMIZE, 0);
+          result->Success();
+        } else if (method == "close") {
+          PostMessage(hwnd, WM_CLOSE, 0, 0);
+          result->Success();
+        } else if (method == "setDark") {
           BOOL dark = std::get<bool>(*call.arguments()) ? TRUE : FALSE;
           DwmSetWindowAttribute(GetHandle(), 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/,
                                 &dark, sizeof(dark));
@@ -108,6 +128,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // NC custom title bar ditangani native duluan, jangan ketelan engine.
+  if (message == WM_NCACTIVATE || message == WM_NCPAINT ||
+      message == WM_NCCALCSIZE) {
+    return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
