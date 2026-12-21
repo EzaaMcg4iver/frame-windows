@@ -1,4 +1,4 @@
-name: Build ConkFrame Windows
+name: Build Frame Windows
 
 on:
   push:
@@ -96,7 +96,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\ConkFrame.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\Frame.iss
           $exe = Get-ChildItem dist\*.exe
           if ($exe.Count -ne 1) { throw "Installer exe harus tepat 1, ketemu $($exe.Count)" }
           $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
@@ -122,7 +122,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ConkFrame-v${{ needs.build.outputs.version }}-installer
+          name: Frame-v${{ needs.build.outputs.version }}-installer
           path: dist
       - name: Upload installer ke Release (exe only)
         env:
