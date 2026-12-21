@@ -14,7 +14,7 @@ import 'core.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const kVersion = '0.6.3';
+const kVersion = '0.6.4';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1823,7 +1823,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   borderRadius: BorderRadius.circular(kControlRadius),
                   side: primary
                       ? BorderSide.none
-                      : BorderSide(color: t.btnBorder)),
+                      : BorderSide(color: t.borderHover)),
               child: InkWell(
                 borderRadius: BorderRadius.circular(kControlRadius),
                 onTap: onTap,
@@ -1839,7 +1839,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                           child: Text(label,
                               overflow: TextOverflow.ellipsis,
                               style: ts(t, 13,
-                                  weight: FontWeight.w600, color: fg)),
+                                  weight: FontWeight.w500, color: fg)),
                         ),
                       ]),
                 ),
@@ -1852,8 +1852,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
   }
 
   Widget _chip(String label, bool active, VoidCallback? onTap,
-      {IconData? icon}) {
-    return Semantics(
+      {IconData? icon, double padX = 4, bool iconOnly = false}) {
+    final chip = Semantics(
       button: true,
       selected: active,
       enabled: onTap != null,
@@ -1867,32 +1867,31 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               color: active ? t.activeBg : t.chip,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
-                  side: active
-                      ? BorderSide.none
-                      : BorderSide(color: t.barBorder)),
+                  side: BorderSide(color: t.borderHover)),
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: onTap,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: EdgeInsets.symmetric(horizontal: padX),
                   child: Row(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         if (icon != null) ...[
                           Icon(icon,
-                              size: 13,
+                              size: iconOnly ? 18 : 13,
                               color: active ? t.activeText : t.chipText),
-                          const SizedBox(width: 5),
+                          if (!iconOnly) const SizedBox(width: 5),
                         ],
+                        if (!iconOnly)
                         Flexible(
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(label,
                                 maxLines: 1,
                                 softWrap: false,
-                                style: ts(t, 12.5,
-                                    weight: FontWeight.w600,
+                                style: ts(t, 13,
+                                    weight: FontWeight.w500,
                                     color: active ? t.activeText : t.chipText)),
                           ),
                         ),
@@ -1904,10 +1903,11 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         ),
       ),
     );
+    return iconOnly ? Tooltip(message: label, child: chip) : chip;
   }
 
   Widget _lab(String s) =>
-      Text(s, style: ts(t, 13, weight: FontWeight.w600, color: t.lab));
+      Text(s, style: ts(t, 13, weight: FontWeight.w500, color: t.lab));
 
   SliderThemeData get _sliderTheme => SliderThemeData(
         trackHeight: 5,
@@ -1943,7 +1943,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             const SizedBox(width: 8),
             Text('${(progress * 100).round()}%',
                 style: TextStyle(
-                    fontSize: 11, fontWeight: FontWeight.w700, color: t.muted)),
+                    fontSize: 11, fontWeight: FontWeight.w500, color: t.muted)),
             const SizedBox(width: 8),
             _pillBtn('Cancel', Icons.close, _cancelActive,
                 small: true, width: 84),
@@ -2020,8 +2020,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               child: InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.all(7),
+                child: SizedBox(
+                  width: 34,
+                  height: 34,
                   child: Tooltip(
                       message: label,
                       child: Icon(icon, size: 17, color: fg)),
@@ -2052,7 +2053,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                       : t.container,
                   child: SizedBox(
                       width: 46,
-                      height: 40,
+                      height: 48,
                       child: Icon(icon, size: 15, color: t.text)),
                 ),
               ),
@@ -2063,12 +2064,13 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     }
 
     return Container(
-      height: 40,
+      height: 48,
       decoration: BoxDecoration(
           color: t.bg,
           border: Border(bottom: BorderSide(color: t.barBorder))),
       child: Row(children: [
-        const SizedBox(width: 10),
+        // Segaris tepi kiri logo sidebar (20 pad + 6).
+        const SizedBox(width: 26),
         pill(sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
             Icons.view_sidebar_outlined,
             () => setState(() => sidebarCollapsed = !sidebarCollapsed)),
@@ -2124,7 +2126,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     ('Home', Icons.home_outlined),
     ('Convert MP4 → PNG', Icons.image_outlined),
     ('Cut Video', Icons.content_cut_outlined),
-    ('Crop Image', Icons.crop),
+    ('Crop Image', Icons.crop_outlined),
     ('Queue', Icons.format_list_bulleted_outlined),
     ('History', Icons.history_outlined),
     ('Settings', Icons.tune_outlined),
@@ -2162,7 +2164,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             style: TextStyle(
                                 fontSize: 14,
                                 fontWeight:
-                                    active ? FontWeight.w600 : FontWeight.w500,
+                                    active ? FontWeight.w500 : FontWeight.w500,
                                 color: t.text)),
                       ),
                       if (i == 4 && jobs.any((j) => j.status == 'jalan'))
@@ -2199,20 +2201,20 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             child: Text(label,
                 style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     letterSpacing: 0.88,
                     color: t.muted)),
           );
 
+    // Logo sidebar selalu tile dark + mark putih.
     final logo = Container(
       width: 42,
       height: 42,
       decoration: BoxDecoration(
-          color: t.container, borderRadius: BorderRadius.circular(kControlRadius)),
+          color: const Color(0xFF111114),
+          borderRadius: BorderRadius.circular(kControlRadius)),
       padding: const EdgeInsets.all(7),
-      child: Image.asset(isDark
-          ? 'assets/frame-logo-white.png'
-          : 'assets/frame-logo-black.png'),
+      child: Image.asset('assets/frame-logo-white.png'),
     );
     final beccaTile = Container(
       width: 34,
@@ -2227,7 +2229,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               fontFamily: 'JetBrains Mono',
               fontFamilyFallback: ['Consolas'],
               fontSize: 11,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w500,
               color: Color(0xFF111114))),
     );
 
@@ -2255,7 +2257,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                     Text('Frame',
                         style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w500,
                             letterSpacing: -0.3,
                             color: t.text)),
                     Text('by Becca Labs',
@@ -2285,7 +2287,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         Text('Becca Labs',
                             style: TextStyle(
                                 fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w500,
                                 color: t.text)),
                         Text('Frame v$kVersion',
                             overflow: TextOverflow.ellipsis,
@@ -2362,14 +2364,14 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           Text(eyebrow.toUpperCase(),
               style: TextStyle(
                   fontSize: 11,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   letterSpacing: 0.88,
                   color: t.muted)),
           const SizedBox(height: 6),
           Text(title,
               style: TextStyle(
                   fontSize: 30,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w500,
                   letterSpacing: -0.9,
                   height: 1.05,
                   color: t.text)),
@@ -2443,7 +2445,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 Text(v,
                     style: TextStyle(
                         fontSize: 30,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w500,
                         letterSpacing: -0.8,
                         fontFeatures: const [FontFeature.tabularFigures()],
                         color: t.text)),
@@ -2546,7 +2548,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: t.text)),
                       const SizedBox(height: 8),
                       ClipRRect(
@@ -2600,10 +2602,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             valueListenable: posN,
                             builder: (_, posV, __) => Row(children: [
                               Text(fmtTime(posV),
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: t.muted)),
+                                  style: ts(t, 13,
+                                      weight: FontWeight.w500,
+                                      color: t.muted,
+                                      tab: true)),
                               Expanded(
                                 child: Padding(
                                   padding:
@@ -2627,10 +2629,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                 ),
                               ),
                               Text(fmtTime(duration),
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: t.muted)),
+                                  style: ts(t, 13,
+                                      weight: FontWeight.w500,
+                                      color: t.muted,
+                                      tab: true)),
                             ]),
                           ),
                           if (hasFile) ...[
@@ -2684,9 +2686,11 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                                           (i + 0.5) /
                                                           6),
                                                       style: const TextStyle(
-                                                          fontSize: 11,
+                                                          fontFamily: 'Inter',
+                                                          fontSize: 13,
                                                           fontWeight:
-                                                              FontWeight.w700,
+                                                              FontWeight.w500,
+                                                          fontFeatures: tabular,
                                                           color: Colors.white,
                                                           shadows: [
                                                             Shadow(
@@ -2844,7 +2848,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               Text('No image yet',
                   style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w500,
                       color: t.text)),
               const SizedBox(height: 6),
               Text(
@@ -2908,7 +2912,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                               '${px.w} × ${px.h} px${cropRatio != null ? ' · ${cropRatio == 1 ? '1:1' : cropRatio == 4 / 5 ? '4:5' : cropRatio == 9 / 16 ? '9:16' : '16:9'}' : ''}',
                               style: const TextStyle(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w500,
                                   color: Colors.white)),
                         ),
                       ),
@@ -3025,7 +3029,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                         fontSize: 14,
-                                        fontWeight: FontWeight.w700,
+                                        fontWeight: FontWeight.w500,
                                         color: t.text))),
                             _chip(label, j.status == 'selesai', null),
                           ]),
@@ -3140,7 +3144,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                       fontSize: 14,
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w500,
                                       color: t.text)),
                               const SizedBox(height: 3),
                               Text(short(e.input, 34),
@@ -3268,7 +3272,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                           Text('$title${active ? ' ✓' : ''}',
                               style: TextStyle(
                                   fontSize: 13,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w500,
                                   color: t.text)),
                           Text(sub,
                               style: TextStyle(fontSize: 11, color: t.muted)),
@@ -3287,7 +3291,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             Text(title,
                 style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: t.text)),
             const SizedBox(height: 2),
             Text(sub,
@@ -3324,7 +3328,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             rowText('Save folder', p.outDir),
             _pillBtn('Change', Icons.folder_outlined,
                 busy || picking ? null : _changeFolder,
-                small: true, width: 92),
+                small: true, width: 116),
           ]),
           divider(),
           _settingsSection(),
@@ -3333,19 +3337,19 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         _panel(Column(children: [
           Row(children: [
             rowText('Diagnostics', 'Log for bug reports.'),
-            _pillBtn('Open Log', Icons.description_outlined, _openDiagLog,
+            _pillBtn('Open', Icons.description_outlined, _openDiagLog,
                 small: true, width: 104),
             const SizedBox(width: 8),
-            _pillBtn('Copy Log', Icons.copy_outlined, _copyDiagLog,
+            _pillBtn('Copy', Icons.copy_outlined, _copyDiagLog,
                 small: true, width: 104),
             const SizedBox(width: 8),
-            _pillBtn('Clear Log', Icons.delete_outlined, _clearDiagLog,
+            _pillBtn('Clear', Icons.delete_outlined, _clearDiagLog,
                 small: true, width: 104),
           ]),
           divider(),
           Row(children: [
             rowText('About', 'Frame v$kVersion · by Eja · Becca Labs'),
-            _chip('Latest', false, null),
+            _chip('Latest', false, null, padX: 14),
           ]),
         ])),
       ]),
@@ -3402,7 +3406,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                 hasFile ? 'Memuat preview…' : 'No video yet',
                                 style: TextStyle(
                                     fontSize: 16,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w500,
                                     color: t.text)),
                             const SizedBox(height: 8),
                             Text(
@@ -3427,7 +3431,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                       child: Text(fileName,
                           style: const TextStyle(
                               fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                               color: Colors.white)),
                     ),
                   ),
@@ -3447,7 +3451,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             '${fmtTime(posV)} / ${fmtTime(duration)}${playing ? '' : ' • no audio'}',
                             style: const TextStyle(
                                 fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w500,
                                 color: Colors.white)),
                       ),
                     ),
@@ -3512,7 +3516,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             Text('GPU acceleration (QuickSync)',
                 style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: t.text)),
             const SizedBox(height: 2),
             Text(
@@ -3562,11 +3566,23 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         ],
       ]);
 
+  // Mode Segmented Icon: icon saja + tooltip (preview pilihan user).
+  Widget _segmentedIcon(
+          List<(String, IconData, bool, VoidCallback?)> items) =>
+      Row(children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+              child: _chip(items[i].$1, items[i].$3, items[i].$4,
+                  icon: items[i].$2, iconOnly: true)),
+        ],
+      ]);
+
   Widget _rangeRow(String label, double value, VoidCallback? onSet) {
     return Row(children: [
       Expanded(child: _timeBox(label, value)),
       const SizedBox(width: 7),
-      _pillBtn('Set', Icons.gps_fixed_outlined, onSet, small: true, width: 84, sameBox: true),
+      _pillBtn('Set', Icons.my_location_outlined, onSet, small: true, width: 84, sameBox: true),
     ]);
   }
 
@@ -3583,8 +3599,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         child: Text(fmtTime(v),
             maxLines: 1,
             softWrap: false,
-            style: TextStyle(
-                fontSize: 14, fontWeight: FontWeight.w600, color: t.text)),
+            style: ts(t, 13, weight: FontWeight.w500, tab: true)),
       ),
     );
   }
@@ -3633,12 +3648,15 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 ])),
             _gridRow(
                 'Mode',
-                _segmented([
-                  ('Unique frames', p.batchMode == 'unik',
+                _segmentedIcon([
+                  ('Unique frames', Icons.layers_outlined,
+                      p.batchMode == 'unik',
                       dis ? null : () { setState(() => p.batchMode = 'unik'); _savePrefs(); }),
-                  ('Exact interval', p.batchMode == 'interval',
+                  ('Exact interval', Icons.straighten_outlined,
+                      p.batchMode == 'interval',
                       dis ? null : () { setState(() => p.batchMode = 'interval'); _savePrefs(); }),
-                  ('Interpolate', p.batchMode == 'interpolasi',
+                  ('Interpolate', Icons.waves_outlined,
+                      p.batchMode == 'interpolasi',
                       dis ? null : () { setState(() => p.batchMode = 'interpolasi'); _savePrefs(); }),
                 ])),
             if (p.batchMode == 'interpolasi')
@@ -3673,7 +3691,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   child: Text('Frame ±$batchEst',
                       style: TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           color: t.text))),
               Text('Estimated ${_fmtBytes(_batchEstBytes)}',
                   style: TextStyle(fontSize: 12.5, color: t.muted)),
@@ -3711,7 +3729,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             Text(v,
                 style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: t.text)),
           ]),
         );

@@ -238,7 +238,7 @@ Input #0, matroska,webm, from 'x.mkv':
     expect(find.text('Convert MP4 to PNG'), findsOneWidget);
     expect(find.text('Save Frame'), findsOneWidget);
     expect(find.text('Extract Batch'), findsOneWidget);
-    expect(find.text('Unique frames'), findsOneWidget);
+    expect(find.byTooltip('Unique frames'), findsOneWidget);
     expect(find.text('0.1'), findsOneWidget);
     expect(find.text('Format'), findsOneWidget);
     await tester.tap(find.text('Crop Image').first);
@@ -250,7 +250,7 @@ Input #0, matroska,webm, from 'x.mkv':
     expect(find.text('Theme, folder, performance, diagnostics.'), findsOneWidget);
     expect(find.textContaining('Light'), findsWidgets);
     expect(find.text('System'), findsOneWidget);
-    expect(find.text('Clear Log'), findsOneWidget);
+    expect(find.text('Clear'), findsOneWidget);
   });
 
   testWidgets('text scaling 200%', (tester) async {

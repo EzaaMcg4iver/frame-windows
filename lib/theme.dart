@@ -99,8 +99,8 @@ const kFontFallback = ['Segoe UI', 'Arial', 'sans-serif'];
 const tabular = [FontFeature.tabularFigures()];
 
 /// Satu helper teks buat semua UI (sistem Music).
-/// Skala: judul 30/w800, subjudul 16/w700, body 13, sekunder 12.5,
-/// kontrol 13/w600, label 11-12.
+/// Skala: judul 30, body 13, sekunder 12.5, kontrol 13, label 11-12.
+/// Weight cuma Inter Regular (w400) + Medium (w500).
 TextStyle ts(T t, double size,
     {FontWeight weight = FontWeight.w400,
     Color? color,
