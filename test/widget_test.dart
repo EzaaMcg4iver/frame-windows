@@ -203,7 +203,7 @@ Input #0, matroska,webm, from 'x.mkv':
         },
         {'rusak': true},
         'bukan map',
-        {'ts': 2, 'kind': 'Potong Video', 'input': 'b.mp4'},
+        {'ts': 2, 'kind': 'Cut Video', 'input': 'b.mp4'},
       ]);
       expect(h.length, 2);
       expect(h.first.kind, 'Convert');
@@ -218,36 +218,39 @@ Input #0, matroska,webm, from 'x.mkv':
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const FrameApp());
     expect(find.text('Frame'), findsOneWidget);
-    expect(find.text('Ciutkan'), findsOneWidget);
-    expect(find.text('Gelap'), findsOneWidget);
-    expect(find.text('Buka Video'), findsNothing);
-    expect(find.text('EKSPOR 14 HARI TERAKHIR'), findsOneWidget);
+    expect(find.byTooltip('Collapse sidebar'), findsOneWidget);
+    expect(find.byTooltip('Dark mode'), findsOneWidget);
+    expect(find.text('Open Video'), findsNothing);
+    expect(find.text('Exports, last 14 days'), findsOneWidget);
     for (final label in [
-      'Beranda',
+      'Home',
       'Convert MP4 → PNG',
-      'Potong Video',
-      'Potong Gambar',
-      'Antrian',
-      'Riwayat',
-      'Pengaturan'
+      'Cut Video',
+      'Crop Image',
+      'Queue',
+      'History',
+      'Settings'
     ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
     await tester.tap(find.text('Convert MP4 → PNG').first);
     await tester.pump();
-    expect(find.text('Convert MP4 ke PNG'), findsOneWidget);
-    expect(find.text('Simpan Frame'), findsOneWidget);
-    expect(find.text('Ambil Batch'), findsOneWidget);
-    expect(find.text('Frame unik'), findsOneWidget);
-    await tester.tap(find.text('Potong Gambar').first);
+    expect(find.text('Convert MP4 to PNG'), findsOneWidget);
+    expect(find.text('Save Frame'), findsOneWidget);
+    expect(find.text('Extract Batch'), findsOneWidget);
+    expect(find.text('Unique frames'), findsOneWidget);
+    expect(find.text('0.1'), findsOneWidget);
+    expect(find.text('Format'), findsOneWidget);
+    await tester.tap(find.text('Crop Image').first);
     await tester.pump();
-    expect(find.text('Buka Gambar'), findsOneWidget);
+    expect(find.text('Open Image'), findsOneWidget);
     expect(find.text('4:5'), findsOneWidget);
-    await tester.tap(find.text('Pengaturan').first);
+    await tester.tap(find.text('Settings').first);
     await tester.pump();
-    expect(find.text('Tema, folder, performa, diagnostik.'), findsOneWidget);
-    expect(find.textContaining('Terang'), findsWidgets);
-    expect(find.text('Sistem'), findsOneWidget);
+    expect(find.text('Theme, folder, performance, diagnostics.'), findsOneWidget);
+    expect(find.textContaining('Light'), findsWidgets);
+    expect(find.text('System'), findsOneWidget);
+    expect(find.text('Clear Log'), findsOneWidget);
   });
 
   testWidgets('text scaling 200%', (tester) async {

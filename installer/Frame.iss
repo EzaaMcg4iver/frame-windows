@@ -3,7 +3,7 @@
 ; tetap kenal install lama, tapi folder pindah ke {localappdata}\Programs\Frame
 ; (UsePreviousAppDir=no) dan sisa install lama dibersihin post-install.
 #define AppName "Frame"
-#define AppVersion "0.6.1"
+#define AppVersion "0.6.2"
 #define AppPublisher "Becca Labs"
 #define AppExeName "Frame.exe"
 #define SourceDir "..\build\windows\x64\runner\Release"

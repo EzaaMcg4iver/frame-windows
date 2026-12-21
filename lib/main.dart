@@ -12,7 +12,7 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 
-const kVersion = '0.6.1';
+const kVersion = '0.6.2';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -70,7 +70,7 @@ class T {
   Color get activeText =>
       dark ? const Color(0xFF111114) : const Color(0xFFFFFFFF);
   Color get text => dark ? const Color(0xFFF4F4F6) : const Color(0xFF111114);
-  Color get muted => dark ? const Color(0xFFA3A3AF) : const Color(0xFF6B6B76);
+  Color get muted => dark ? const Color(0xFFC9C9D4) : const Color(0xFF3F3F46);
   Color get btn => card;
   Color get btnBorder => barBorder;
   Color get chip => container;
@@ -83,7 +83,7 @@ class T {
   Color get iconBtn => container;
   Color get timeBox => container;
   Color get divider => barBorder;
-  Color get lab => muted;
+  Color get lab => text;
   Color get warn => text; // mono total, ora ada warna aksen
 }
 
@@ -143,7 +143,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   double batchStart = 0, batchEnd = 0;
   double cutStart = 0, cutEnd = 0;
   bool busy = false, playing = false, picking = false;
-  final statusN = ValueNotifier<String>('Siap. Buka video dulu bang.');
+  final statusN = ValueNotifier<String>('Ready. Open a video to start.');
   String get status => statusN.value;
   set status(String s) => statusN.value = s;
   final previewN = ValueNotifier<Uint8List?>(null);
@@ -177,7 +177,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   double get eff => effIntervalMode(p.interval, fps, p.batchMode);
   int get batchEst => batchEstimate(batchEnd - batchStart, eff);
   String get fileMeta => hasFile
-      ? '${probe!.dispW}×${probe!.dispH}${fps > 0 ? ' • ${fmtDur(fps)} fps' : ''} • ${fmtDur(duration)} dtk'
+      ? '${probe!.dispW}×${probe!.dispH}${fps > 0 ? ' • ${fmtDur(fps)} fps' : ''} • ${fmtDur(duration)}s'
       : '';
   String get _stem => sanitizeStem(fileName.contains('.')
       ? fileName.substring(0, fileName.lastIndexOf('.'))
@@ -268,7 +268,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (call.method != 'droppedFiles') return;
       final paths = (call.arguments as List?)?.cast<String>() ?? const [];
       if (busy || picking) {
-        _setStatus('Lagi proses bang, drop-nya ora diterima dulu.');
+        _setStatus('Busy processing, drop ignored for now.');
         return;
       }
       for (final path in paths) {
@@ -284,7 +284,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return;
         }
       }
-      _setStatus('File yang di-drop bukan video/gambar yang didukung bang.');
+      _setStatus('Dropped file is not a supported video or image.');
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _syncTitlebar();
@@ -352,7 +352,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!File(ff).existsSync()) {
       if (mounted) {
         setState(() => status =
-            'ffmpeg.exe ga ketemu sebelahan Frame.exe bang. Install ulang yak.');
+            'ffmpeg.exe not found next to Frame.exe. Please reinstall.');
       }
       return;
     }
@@ -412,7 +412,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         await tmp.writeAsString(jsonEncode(prefsToJson(p)), flush: true);
         await tmp.rename(_prefsFile.path); // atomik
       } catch (e) {
-        _setStatus('Setting gagal kesimpen: $e');
+        _setStatus('Failed to save settings: $e');
       }
     }();
   }
@@ -435,10 +435,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _setStatus(String s) {
-    if (s.contains('Gagal') ||
+    if (s.contains('Failed') ||
         s.contains('gagal') ||
-        s.contains('kesimpan') ||
-        s.contains('kepotong')) {
+        s.contains('saved') ||
+        s.contains('failed')) {
       _diag('STATUS', s);
     }
     status = s; // statusN: cuma status bar yang rebuild
@@ -465,7 +465,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _openDiagLog() async {
-    _diag('BUKA_LOG', 'dari Pengaturan > Diagnostik');
+    _diag('OPEN_LOG', 'from Settings > Diagnostics');
     try {
       if (!_diagFile.existsSync()) _diagFile.createSync(recursive: true);
       await Process.start('notepad.exe', [_diagFile.path]);
@@ -473,8 +473,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       try {
         await Process.start(_explorer, ['/select,${_diagFile.path}']);
       } catch (e) {
-        _setStatus('Log ora bisa dibuka: ${_friendlyError(e)}');
+        _setStatus('Could not open log: ${_friendlyError(e)}');
       }
+    }
+  }
+
+  Future<void> _clearDiagLog() async {
+    try {
+      _prefsDir.createSync(recursive: true);
+      _diagFile.writeAsStringSync('', flush: true);
+      _diag('CLEAR_LOG', 'from Settings > Diagnostics');
+      _setStatus('Diagnostic log cleared.');
+    } catch (e) {
+      _setStatus('Failed to clear log: ${_friendlyError(e)}');
     }
   }
 
@@ -484,9 +495,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final tail =
           text.length > 60000 ? text.substring(text.length - 60000) : text;
       await Clipboard.setData(ClipboardData(text: tail));
-      _setStatus('Log diagnostik kesalin, tinggal paste ke chat bang.');
+      _setStatus('Diagnostic log copied, ready to paste.');
     } catch (e) {
-      _setStatus('Gagal salin log: ${_friendlyError(e)}');
+      _setStatus('Failed to copy log: ${_friendlyError(e)}');
     }
   }
 
@@ -497,7 +508,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   String _friendlyError(Object e) {
     final s = e.toString().trim();
-    if (s.contains('Dibatalkan')) return 'Dibatalkan.';
+    if (s.contains('Cancelled')) return 'Cancelled.';
     final lines = s
         .split('\n')
         .map((l) => l.trim())
@@ -520,7 +531,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       proc = await Process.start(_ffmpeg, args);
     } catch (_) {
-      throw 'ffmpeg ga ketemu / gagal jalan. Taruh ffmpeg.exe di folder yang sama dengan Frame.exe.';
+      throw 'ffmpeg not found or failed to run. Place ffmpeg.exe next to Frame.exe.';
     }
     onProc?.call(proc);
     final outF = proc.stdout.transform(utf8.decoder).join();
@@ -531,7 +542,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       code = await proc.exitCode.timeout(timeout);
     } on TimeoutException {
       proc.kill(ProcessSignal.sigkill);
-      throw 'ffmpeg kelamaan (timeout ${timeout.inSeconds} dtk), dibatalin.';
+      throw 'ffmpeg timed out (${timeout.inSeconds}s), cancelled.';
     }
     return (code: code, stdout: await outF, stderr: await errF);
   }
@@ -561,7 +572,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (hw && allowHwFallback && !_cancelled) {
           hw = false;
           _diag('GPU_GAGAL', '$label: $e');
-          _setStatus('$label (GPU gagal, ulang pake CPU…)');
+          _setStatus('$label (GPU failed, retrying on CPU…)');
           await onHwFallback?.call(); // bersihin partial sebelum retry CPU
           continue;
         }
@@ -576,7 +587,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       proc = await Process.start(_ffmpeg, args);
     } catch (_) {
-      throw 'ffmpeg ga ketemu / gagal jalan. Taruh ffmpeg.exe di folder yang sama dengan Frame.exe.';
+      throw 'ffmpeg not found or failed to run. Place ffmpeg.exe next to Frame.exe.';
     }
     _activeProc = proc;
     progressN.value = 0;
@@ -619,7 +630,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _cancelTimer?.cancel();
     if (identical(_activeProc, proc)) _activeProc = null;
     progressN.value = null;
-    if (_cancelled) throw 'Dibatalkan';
+    if (_cancelled) throw 'Cancelled';
     if (code != 0) {
       _diag('FFMPEG_GAGAL', '$label exit=$code stderr=${tail.join(' | ')}');
       throw _friendlyError(tail.join('\n'));
@@ -629,7 +640,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _cancelActive() {
     if (_activeProc == null) return;
     _cancelled = true;
-    _setStatus('Membatalkan…');
+    _setStatus('Cancelling…');
     _activeProc!.kill(ProcessSignal.sigterm);
     _cancelTimer?.cancel();
     _cancelTimer = Timer(const Duration(seconds: 2), () {
@@ -641,7 +652,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _validateFile(String path, String what) async {
     final f = File(_long(path));
     if (!await f.exists() || await f.length() <= 0) {
-      throw '$what gagal: file hasil kosong / ora kebentuk.';
+      throw '$what failed: output file is empty or was not created.';
     }
   }
 
@@ -650,9 +661,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final r = await _runRaw(['-hide_banner', '-i', _long(path)],
         timeout: const Duration(seconds: 30));
     final info = parseProbe(r.stderr);
-    if (info == null) throw 'Potong gagal: hasil ora ada stream video valid.';
+    if (info == null) throw 'Cut failed: output has no valid video stream.';
     if (info.duration < math.min(0.2, expectedSec * 0.5)) {
-      throw 'Potong gagal: durasi hasil ${fmtDur(info.duration)} dtk, kependekan.';
+      throw 'Cut failed: output duration ${fmtDur(info.duration)}s is too short.';
     }
   }
 
@@ -684,7 +695,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         continue;
       }
     }
-    throw 'Ora bisa bikin folder parsial unik di $dir';
+    throw 'Could not create a unique partial folder in $dir';
   }
 
   String _claimPartialFile(String dir, String stem, String ext) {
@@ -700,7 +711,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         continue;
       }
     }
-    throw 'Ora bisa bikin file parsial unik di $dir';
+    throw 'Could not create a unique partial file in $dir';
   }
 
   Future<String> _renameUnique(String partial, String dir, String baseName,
@@ -723,11 +734,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       await Directory(_long(dir)).create(recursive: true);
     } catch (e) {
-      throw 'Folder simpan ora bisa dibuat: $dir ($e)';
+      throw 'Could not create save folder: $dir ($e)';
     }
     final type = FileSystemEntity.typeSync(_long(dir));
     if (type != FileSystemEntityType.directory) {
-      throw 'Folder simpan bukan folder: $dir';
+      throw 'Save folder is not a folder: $dir';
     }
   }
 
@@ -793,24 +804,24 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           'CF_INIT': init,
           'CF_TITLE': kind == 'gambar' ? 'Buka Gambar' : 'Buka Video',
           'CF_FILTER': kind == 'gambar'
-              ? 'Gambar|*.png;*.jpg;*.jpeg;*.webp;*.bmp|Semua file|*.*'
-              : 'Video|*.mp4;*.mov;*.mkv;*.webm;*.avi;*.m4v;*.ts;*.m2ts;*.wmv;*.flv;*.mpg;*.mpeg|Semua file|*.*',
+              ? 'Image|*.png;*.jpg;*.jpeg;*.webp;*.bmp|All files|*.*'
+              : 'Video|*.mp4;*.mov;*.mkv;*.webm;*.avi;*.m4v;*.ts;*.m2ts;*.wmv;*.flv;*.mpg;*.mpeg|All files|*.*',
         },
       );
       final outF = proc.stdout.transform(utf8.decoder).join();
       final code = await proc.exitCode.timeout(const Duration(minutes: 5));
       final out = (await outF).trim();
       if (code != 0) {
-        _setStatus('Dialog $kind gagal dibuka.');
+        _setStatus('Could not open $kind dialog.');
         return null;
       }
       return (out.isEmpty || out == '__CANCEL__') ? null : out;
     } on TimeoutException {
       proc?.kill(ProcessSignal.sigkill); // ora ninggalin dialog yatim
-      _setStatus('Dialog kelamaan, dibatalin.');
+      _setStatus('Dialog timed out, cancelled.');
       return null;
     } catch (e) {
-      _setStatus('Dialog gagal: ${_friendlyError(e)}');
+      _setStatus('Dialog failed: ${_friendlyError(e)}');
       return null;
     } finally {
       if (mounted) setState(() => picking = false);
@@ -829,7 +840,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     if (picked != null && !busy && mounted) {
       setState(() => p.outDir = picked);
       _savePrefs();
-      _setStatus('Folder simpan diganti.');
+      _setStatus('Save folder changed.');
     }
   }
 
@@ -896,16 +907,16 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   Future<void> _loadPath(String path) async {
     if (busy || picking) {
-      _setStatus('Lagi proses bang, tunggu bentar yak.');
+      _setStatus('Busy processing, please wait.');
       return;
     }
     final ext = path.split('.').last.toLowerCase();
     if (!_videoExts.contains(ext)) {
-      _setStatus('File itu bukan video yang didukung bang.');
+      _setStatus('That file is not a supported video.');
       return;
     }
     if (!File(_long(path)).existsSync()) {
-      _setStatus('File ora ketemu: $path');
+      _setStatus('File not found: $path');
       return;
     }
     final gen = ++_loadGen;
@@ -914,7 +925,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     setState(() {
       busy = true;
       playing = false;
-      status = 'Membaca video…';
+      status = 'Reading video…';
     });
     try {
       final st = File(_long(path)).statSync();
@@ -923,7 +934,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       if (info == null) {
         info = await _probeRobust(path);
         if (info == null) {
-          throw 'Durasi/stream video ga kebaca bang. Cek Pengaturan > Diagnostik > Buka Log yak.';
+          throw 'Could not read video duration/stream. Check Settings > Diagnostics > Open Log.';
         }
         // Cache cuma probe sukses berdurasi; gagal ora pernah ke-cache.
         if (info.duration > 0) {
@@ -946,7 +957,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         filmstripN.value = const [];
         playing = false;
         busy = false;
-        status = 'Video kebuka. Geser slider, presisi 0,1 detik.';
+        status = 'Video opened. Drag the slider, 0.1s precision.';
       });
       _setPos(0);
       _requestPreview(immediate: true);
@@ -1113,7 +1124,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             timeout: const Duration(seconds: 20));
       }
       final bytes = await File(tmp).readAsBytes();
-      if (bytes.isEmpty) throw 'preview kosong';
+      if (bytes.isEmpty) throw 'empty preview';
       _previewCache[key] = bytes;
       while (_previewCache.length > 60) {
         _previewCache.remove(_previewCache.keys.first);
@@ -1124,7 +1135,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       if (playing) _prefetchPreview(at + 0.1);
     } catch (e) {
       if (gen == _previewGen && loadGen == _loadGen && mounted && !playing) {
-        _setStatus('Preview gagal di ${fmtTime(at)}: ${_friendlyError(e)}');
+        _setStatus('Preview failed at ${fmtTime(at)}: ${_friendlyError(e)}');
       }
     } finally {
       try {
@@ -1217,10 +1228,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final snapPng = p.formatPng, snapQ = qualityToQ(p.quality);
     final snapOut = p.outDir, snapStem = _stem;
     final at = math.min(pos, math.max(0.0, duration - 0.05));
-    final job = _startJob('Simpan Frame', fileName);
+    final job = _startJob('Save Frame', fileName);
     setState(() {
       busy = true;
-      status = 'Menyimpan frame ${snapPng ? 'PNG' : 'JPG'}…';
+      status = 'Saving frame ${snapPng ? 'PNG' : 'JPG'}…';
     });
     String? partial, out;
     try {
@@ -1283,14 +1294,14 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       await _validateFile(partial, 'Simpan frame');
       out = await _renameUnique(partial, snapOut, '$stem.$ext');
       _finishJob(job, 'selesai', out);
-      _setStatus('Frame kesimpan: $out');
+      _setStatus('Frame saved: $out');
     } catch (e) {
       var note = '';
       if (partial != null && !await _deleteQuiet(partial)) {
         note = ' File parsial gagal dihapus: $partial';
       }
       _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
-      _setStatus('Gagal simpan frame: ${_friendlyError(e)}$note');
+      _setStatus('Failed to save frame: ${_friendlyError(e)}$note');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -1315,13 +1326,13 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final pr = probe;
     if (f == null || pr == null || busy || picking) return;
     if (batchEnd <= batchStart) {
-      _setStatus('Rentang batch kosong.');
+      _setStatus('Batch range is empty.');
       return;
     }
     final count = batchEst;
     if (count > 5000) {
       _setStatus(
-          'Kebanyakan: $count frame. Naikin interval / pendekin rentang.');
+          'Too many: $count frames. Increase the interval or shorten the range.');
       return;
     }
     _stopPlay();
@@ -1334,10 +1345,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         snapFps = fps;
     final snapEstBytes = _batchEstBytes;
     final job =
-        _startJob('Convert MP4 ke ${snapPng ? 'PNG' : 'JPG'}', fileName);
+        _startJob('Convert MP4 to ${snapPng ? 'PNG' : 'JPG'}', fileName);
     setState(() {
       busy = true;
-      status = 'Mengambil ±$count frame… 0%';
+      status = 'Extracting ±$count frames… 0%';
     });
     _cancelled = false;
     String? partialDir, finalDir;
@@ -1345,15 +1356,15 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       await _ensureOutDir(snapOut);
       final free = await _freeBytes(snapOut);
       if (free != null && snapEstBytes > free * 0.95) {
-        throw 'Ruang disk ora cukup: estimasi ${_fmtBytes(snapEstBytes)}, '
-            'sisa ${_fmtBytes(free.toDouble())}.';
+        throw 'Not enough disk space: estimated ${_fmtBytes(snapEstBytes)}, '
+            '${_fmtBytes(free.toDouble())} free.';
       }
       final ext = snapPng ? 'png' : 'jpg';
       final modeTag = snapMode; // unik | interval | interpolasi (suffix folder)
       _diag('BATCH',
           'mode=$snapMode interval=$snapInterval eff=$snapEff fpsSumber=$snapFps estimasi=$count');
       final base =
-          '$snapStem-frames-${_stamp(snapStart)}-tiap${fmtDur(snapEff).replaceAll(',', '_')}dtk-$modeTag';
+          '$snapStem-frames-${_stamp(snapStart)}-every${fmtDur(snapEff).replaceAll('.', '_')}s-$modeTag';
       partialDir = _claimPartialDir(snapOut, base);
       final vfList = [
         ..._imageFilter(png: snapPng),
@@ -1424,11 +1435,11 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           .where((x) => x.lengthSync() > 0)
           .length;
       if (files == 0) {
-        throw 'Batch gagal: 0 frame kebentuk (rentang/interval ora kena frame).';
+        throw 'Batch failed: 0 frames created (range/interval hit no frames).';
       }
       finalDir = await _renameUnique(partialDir, snapOut, base, isDir: true);
       _finishJob(job, 'selesai', finalDir);
-      _setStatus('Batch kesimpan $files frame di: $finalDir');
+      _setStatus('Batch saved $files frames to: $finalDir');
     } catch (e) {
       var note = '';
       if (partialDir != null && !await _deleteQuiet(partialDir, dir: true)) {
@@ -1436,8 +1447,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       }
       _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus(_cancelled
-          ? 'Batch dibatalkan, folder parsial dihapus.$note'
-          : 'Gagal batch: ${_friendlyError(e)}$note');
+          ? 'Batch cancelled, partial folder deleted.$note'
+          : 'Batch failed: ${_friendlyError(e)}$note');
     } finally {
       if (mounted) {
         setState(() => busy = false);
@@ -1451,24 +1462,24 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final pr = probe;
     if (f == null || pr == null || busy || picking) return;
     if (cutEnd <= cutStart) {
-      _setStatus('Rentang potong kosong. Set Mulai & Selesai dulu.');
+      _setStatus('Cut range is empty. Set Start and End first.');
       return;
     }
     _stopPlay();
     final snapFast = p.cutFast, snapOut = p.outDir, snapStem = _stem;
     final snapStart = cutStart, snapEnd = cutEnd;
     final snapGpu = p.cutGpu && qsvEncode && gpuUsable;
-    final job = _startJob('Potong Video', fileName);
+    final job = _startJob('Cut Video', fileName);
     setState(() {
       busy = true;
       status =
-          snapFast ? 'Memotong (cepat)… 0%' : 'Memotong akurat (re-encode)… 0%';
+          snapFast ? 'Cutting (fast)… 0%' : 'Cutting accurately (re-encode)… 0%';
     });
     _cancelled = false;
     String? partial, out;
     try {
       await _ensureOutDir(snapOut);
-      final stem = '$snapStem-potong-${_stamp(snapStart)}-${_stamp(snapEnd)}';
+      final stem = '$snapStem-cut-${_stamp(snapStart)}-${_stamp(snapEnd)}';
       partial = _claimPartialFile(snapOut, stem, 'mp4');
       List<String> args(
               {required bool subs, required bool gpu, required bool hw}) =>
@@ -1550,7 +1561,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         final msg = e.toString().toLowerCase();
         if (snapGpu) {
           _diag('GPU_GAGAL', 'Potong GPU: $e');
-          _setStatus('GPU gagal, ulang pake CPU…');
+          _setStatus('GPU failed, retrying on CPU…');
           await _deleteQuiet(partial);
           await _ffmpegProgress((hw) => args(subs: true, gpu: false, hw: false),
               snapEnd - snapStart, label,
@@ -1595,7 +1606,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       await _validateCut(partial, snapEnd - snapStart);
       out = await _renameUnique(partial, snapOut, '$stem.mp4');
       _finishJob(job, 'selesai', out);
-      _setStatus('Video kepotong: $out');
+      _setStatus('Video cut saved: $out');
     } catch (e) {
       var note = '';
       if (partial != null && !await _deleteQuiet(partial)) {
@@ -1603,8 +1614,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       }
       _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
       _setStatus(_cancelled
-          ? 'Potong dibatalkan, file parsial dihapus.$note'
-          : 'Gagal potong: ${_friendlyError(e)}$note');
+          ? 'Cut cancelled, partial file deleted.$note'
+          : 'Cut failed: ${_friendlyError(e)}$note');
     } finally {
       if (mounted) {
         setState(() => busy = false);
@@ -1666,7 +1677,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       await _ensureOutDir(dir);
       await Process.start(_explorer, [dir]);
     } catch (e) {
-      _setStatus('Folder ora bisa dibuka: ${_friendlyError(e)}');
+      _setStatus('Could not open folder: ${_friendlyError(e)}');
     }
   }
 
@@ -1680,12 +1691,12 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
   Future<void> _loadCropImage(String path) async {
     if (busy || picking) return;
     if (!File(_long(path)).existsSync()) {
-      _setStatus('Gambar ora ketemu: $path');
+      _setStatus('Image not found: $path');
       return;
     }
     setState(() {
       busy = true;
-      status = 'Membaca gambar…';
+      status = 'Reading image…';
     });
     try {
       final bytes = await File(_long(path)).readAsBytes();
@@ -1699,14 +1710,14 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         cropRot = 0;
         cropFlip = false;
         busy = false;
-        status = 'Gambar kebuka. Tarik kotak crop-nya bang.';
+        status = 'Image opened. Drag the crop box.';
       });
       cropRectN.value = cropForRatio(cropRatio, cropImgW, cropImgH);
     } catch (e) {
       if (mounted) {
         setState(() {
           busy = false;
-          status = 'Gagal baca gambar: ${_friendlyError(e)}';
+          status = 'Failed to read image: ${_friendlyError(e)}';
         });
       }
     }
@@ -1718,7 +1729,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     _stopPlay();
     setState(() {
       busy = true;
-      status = 'Mengambil frame buat crop…';
+      status = 'Grabbing frame for crop…';
     });
     try {
       await _ensureOutDir(p.outDir);
@@ -1757,7 +1768,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       if (mounted) {
         setState(() {
           busy = false;
-          status = 'Gagal ambil frame: ${_friendlyError(e)}';
+          status = 'Failed to grab frame: ${_friendlyError(e)}';
         });
       }
     }
@@ -1778,10 +1789,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         .last
         .replaceAll(RegExp(r'\.[^.]+$'), ''));
     final job =
-        _startJob('Potong Gambar', src.split(Platform.pathSeparator).last);
+        _startJob('Crop Image', src.split(Platform.pathSeparator).last);
     setState(() {
       busy = true;
-      status = 'Memotong gambar ${px.w}×${px.h}…';
+      status = 'Cropping image ${px.w}×${px.h}…';
     });
     _cancelled = false;
     String? partial, out;
@@ -1820,11 +1831,11 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       await _validateFile(partial, 'Potong gambar');
       out = await _renameUnique(partial, snapOut, '$outStem.$ext');
       _finishJob(job, 'selesai', out);
-      _setStatus('Gambar kepotong: $out');
+      _setStatus('Cropped image saved: $out');
     } catch (e) {
       if (partial != null) await _deleteQuiet(partial);
       _finishJob(job, _cancelled ? 'batal' : 'gagal', '');
-      _setStatus('Gagal potong gambar: ${_friendlyError(e)}');
+      _setStatus('Failed to crop image: ${_friendlyError(e)}');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -1832,7 +1843,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   // ---------- UI pieces ----------
   Widget _pillBtn(String label, IconData icon, VoidCallback? onTap,
-      {bool primary = false, bool small = false, double? width}) {
+      {bool primary = false, bool small = false, double? width, bool sameBox = false}) {
     final enabled = onTap != null;
     final fg =
         !enabled ? const Color(0xFF888888) : (primary ? t.activeText : t.text);
@@ -1849,7 +1860,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             child: Material(
               color: !enabled
                   ? (isDark ? const Color(0xFF2B2B2B) : const Color(0xFFE7E7E7))
-                  : (primary ? t.activeBg : t.btn),
+                  : (primary ? t.activeBg : (sameBox ? t.timeBox : t.btn)),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                   side: primary
@@ -1907,7 +1918,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 borderRadius: BorderRadius.circular(10),
                 onTap: onTap,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Row(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1919,12 +1930,16 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                           const SizedBox(width: 5),
                         ],
                         Flexible(
-                          child: Text(label,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: active ? t.activeText : t.chipText)),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(label,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: active ? t.activeText : t.chipText)),
+                          ),
                         ),
                       ]),
                 ),
@@ -1938,10 +1953,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   Widget _lab(String s) => Text(s,
       style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.96,
-          color: t.lab));
+          fontSize: 13, fontWeight: FontWeight.w600, color: t.lab));
 
   SliderThemeData get _sliderTheme => SliderThemeData(
         trackHeight: 5,
@@ -1979,7 +1991,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 style: TextStyle(
                     fontSize: 11, fontWeight: FontWeight.w700, color: t.muted)),
             const SizedBox(width: 8),
-            _pillBtn('Batal', Icons.close, _cancelActive,
+            _pillBtn('Cancel', Icons.close, _cancelActive,
                 small: true, width: 84),
           ]),
         );
@@ -2055,17 +2067,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 borderRadius: BorderRadius.circular(999),
                 onTap: onTap,
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(icon, size: 15, color: fg),
-                    const SizedBox(width: 6),
-                    Text(label,
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: fg)),
-                  ]),
+                  padding: const EdgeInsets.all(7),
+                  child: Tooltip(
+                      message: label,
+                      child: Icon(icon, size: 17, color: fg)),
                 ),
               ),
             ),
@@ -2105,14 +2110,16 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
     return Container(
       height: 40,
-      color: t.bg,
+      decoration: BoxDecoration(
+          color: t.bg,
+          border: Border(bottom: BorderSide(color: t.barBorder))),
       child: Row(children: [
         const SizedBox(width: 10),
-        pill(sidebarCollapsed ? 'Lebarkan' : 'Ciutkan',
+        pill(sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
             Icons.view_sidebar_outlined,
             () => setState(() => sidebarCollapsed = !sidebarCollapsed)),
         const SizedBox(width: 8),
-        pill(isDark ? 'Terang' : 'Gelap',
+        pill(isDark ? 'Light mode' : 'Dark mode',
             isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
             () {
           setState(() => p.themeMode = isDark ? 'terang' : 'gelap');
@@ -2157,13 +2164,13 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
   }
 
   static const _nav = [
-    ('Beranda', Icons.home_outlined),
+    ('Home', Icons.home_outlined),
     ('Convert MP4 → PNG', Icons.image_outlined),
-    ('Potong Video', Icons.content_cut),
-    ('Potong Gambar', Icons.crop),
-    ('Antrian', Icons.format_list_bulleted),
-    ('Riwayat', Icons.history),
-    ('Pengaturan', Icons.tune),
+    ('Cut Video', Icons.content_cut),
+    ('Crop Image', Icons.crop),
+    ('Queue', Icons.format_list_bulleted),
+    ('History', Icons.history),
+    ('Settings', Icons.tune),
   ];
 
   Widget _sidebar() {
@@ -2189,7 +2196,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                       ? MainAxisAlignment.center
                       : MainAxisAlignment.start,
                   children: [
-                    Icon(icon, size: 17, color: active ? t.text : t.muted),
+                    Icon(icon, size: 21, color: t.text),
                     if (!collapsed) ...[
                       const SizedBox(width: 10),
                       Flexible(
@@ -2199,7 +2206,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                 fontSize: 14,
                                 fontWeight:
                                     active ? FontWeight.w600 : FontWeight.w500,
-                                color: active ? t.text : t.muted)),
+                                color: t.text)),
                       ),
                       if (i == 4 && jobs.any((j) => j.status == 'jalan'))
                         Container(
@@ -2300,9 +2307,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   ])),
             ]),
           ),
-        groupLabel('KERJA'),
+        groupLabel('WORK'),
         for (var i = 0; i < 4; i++) navItem(i),
-        groupLabel('RIWAYAT & SISTEM'),
+        groupLabel('HISTORY & SYSTEM'),
         for (var i = 4; i < 7; i++) navItem(i),
         const Spacer(),
         Container(
@@ -2372,16 +2379,16 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     return switch (page) {
       0 => _berandaPage(),
       1 => _videoWorkspace(
-          title: 'Convert MP4 ke PNG',
+          title: 'Convert MP4 to PNG',
           subtitle: hasFile
-              ? '$fileName · ${fmtDur(duration)} dtk · ${probe!.dispW}×${probe!.dispH} · ${fmtDur(fps)} fps'
-              : 'Convert video jadi frame PNG/JPG.',
+              ? '$fileName · ${fmtDur(duration)}s · ${probe!.dispW}×${probe!.dispH} · ${fmtDur(fps)} fps'
+              : 'Convert video into PNG/JPG frames.',
           inspector: _frameInspector()),
       2 => _videoWorkspace(
-          title: 'Potong Video',
+          title: 'Cut Video',
           subtitle: hasFile
-              ? '$fileName · ${fmtDur(duration)} dtk · ${probe!.dispW}×${probe!.dispH}'
-              : 'Potong video presisi 0,1 detik.',
+              ? '$fileName · ${fmtDur(duration)}s · ${probe!.dispW}×${probe!.dispH}'
+              : 'Cut video with 0.1s precision.',
           inspector: _cutInspector()),
       3 => _cropPage(),
       4 => _antrianPage(),
@@ -2441,7 +2448,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         history.where((e) => done(e) && e.kind.startsWith('Convert')).length;
     final cuts = history
         .where((e) =>
-            done(e) && (e.kind == 'Potong Video' || e.kind == 'Potong Gambar'))
+            done(e) && (e.kind == 'Cut Video' || e.kind == 'Crop Image' || e.kind == 'Potong Video' || e.kind == 'Potong Gambar'))
         .length;
     // Chart bar harian 14 hari dari riwayat asli.
     final days = List.generate(14, (i) {
@@ -2467,8 +2474,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         : (((cur14 - prev14) / prev14) * 100).round();
     final maxDay = days.fold<int>(1, (a, b) => b > a ? b : a);
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
     ];
     String dayLabel(int i) {
       final d = today.subtract(Duration(days: 13 - i));
@@ -2480,7 +2487,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Expanded(child: _lab(label.toUpperCase())),
+                  Expanded(child: _lab(label)),
                   _chip(chip, false, null),
                 ]),
                 const SizedBox(height: 10),
@@ -2498,19 +2505,19 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _pageHeader(
-            'Selamat datang', 'Beranda', 'Statistik ekspor kamu, ringkas aja.'),
+            'Welcome', 'Home', 'Your export stats, at a glance.'),
         const SizedBox(height: 20),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          stat('Ekspor selesai', '$doneMonth', 'Bulan ini'),
+          stat('Exports done', '$doneMonth', 'This month'),
           const SizedBox(width: 16),
           stat('Frame MP4 → PNG', '$frames', 'Total'),
           const SizedBox(width: 16),
-          stat('Potong video & gambar', '$cuts', 'Total'),
+          stat('Video & image cuts', '$cuts', 'Total'),
         ]),
         const SizedBox(height: 16),
         _panel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Expanded(child: _lab('EKSPOR 14 HARI TERAKHIR')),
+            Expanded(child: _lab('Exports, last 14 days')),
             if (pct != null)
               _chip('${pct >= 0 ? '+' : ''}$pct%', false, null),
           ]),
@@ -2524,7 +2531,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                     if (i > 0) const SizedBox(width: 8),
                     Expanded(
                       child: Tooltip(
-                        message: '${dayLabel(i)} · ${days[i]} ekspor',
+                        message: '${dayLabel(i)} · ${days[i]} exports',
                         child: Container(
                           height: days[i] == 0
                               ? 6
@@ -2565,7 +2572,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 Icon(Icons.check_circle_outline, size: 17, color: t.muted),
                 const SizedBox(width: 10),
                 Flexible(
-                  child: Text('Ora ada proses jalan. Santai dulu bang.',
+                  child: Text('Nothing running. All quiet.',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, color: t.muted)),
                 ),
@@ -2586,7 +2593,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Sedang berjalan — ${running.kind}',
+                      Text('Running — ${running.kind}',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontSize: 14,
@@ -2607,7 +2614,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               Text('${(running.progress * 100).round()}%',
                   style: TextStyle(fontSize: 12, color: t.muted)),
               const SizedBox(width: 12),
-              _pillBtn('Batal', Icons.close, _cancelActive,
+              _pillBtn('Cancel', Icons.close, _cancelActive,
                   small: true, width: 84),
             ]));
           },
@@ -2624,7 +2631,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _pageHeader('Video', title, subtitle,
-            action: _pillBtn('Buka Video', Icons.file_upload_outlined,
+            action: _pillBtn('Open Video', Icons.file_upload_outlined,
                 busy || picking ? null : _openFile,
                 primary: true, width: 142)),
         const SizedBox(height: 20),
@@ -2771,24 +2778,24 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _pageHeader(
-            'Gambar',
-            'Potong Gambar',
+            'Image',
+            'Crop Image',
             cropFile == null
-                ? 'Tarik kotak crop-nya, simpan.'
+                ? 'Drag the crop box, then save.'
                 : '$name · $cropImgW×$cropImgH',
             action: Row(mainAxisSize: MainAxisSize.min, children: [
-              _pillBtn('Dari Frame Video', Icons.movie_outlined,
+              _pillBtn('From Video Frame', Icons.movie_outlined,
                   hasFile && !busy && !picking ? _cropFromFrame : null,
                   small: true, width: 164),
               const SizedBox(width: 8),
-              _pillBtn('Buka Gambar', Icons.image_outlined,
+              _pillBtn('Open Image', Icons.image_outlined,
                   busy || picking ? null : _openCropImage,
                   primary: true, small: true, width: 140),
             ])),
         const SizedBox(height: 12),
         Row(children: [
           for (final (label, ratio) in <(String, double?)>[
-            ('Bebas', null),
+            ('Free', null),
             ('1:1', 1.0),
             ('4:5', 4 / 5),
             ('9:16', 9 / 16),
@@ -2817,7 +2824,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         const SizedBox(height: 12),
         _panel(Row(children: [
           _pillBtn(
-              'Kiri',
+              'Left',
               Icons.rotate_left,
               cropFile != null && !busy
                   ? () => setState(() {
@@ -2830,7 +2837,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               width: 84),
           const SizedBox(width: 8),
           _pillBtn(
-              'Kanan',
+              'Right',
               Icons.rotate_right,
               cropFile != null && !busy
                   ? () => setState(() {
@@ -2861,7 +2868,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               child: _chip('JPG', !cropPng,
                   busy ? null : () => setState(() => cropPng = false))),
           const SizedBox(width: 10),
-          _pillBtn('Simpan', Icons.save_outlined,
+          _pillBtn('Save', Icons.save_outlined,
               cropFile != null && !busy && !picking ? _saveCrop : null,
               primary: true, small: true, width: 104),
         ])),
@@ -2885,14 +2892,14 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   width: 64,
                   height: 64),
               const SizedBox(height: 8),
-              Text('Belum ada gambar',
+              Text('No image yet',
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                       color: t.text)),
               const SizedBox(height: 6),
               Text(
-                  'Klik buat buka gambar, drag & drop, atau ambil dari frame video',
+                  'Click to open an image, drag & drop, or grab a video frame',
                   style: TextStyle(fontSize: 12, color: t.muted)),
             ]),
           ),
@@ -3014,10 +3021,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader('Riwayat & Sistem', 'Antrian',
-            'Job yang lagi jalan dan yang udah selesai.',
+        _pageHeader('History & System', 'Queue',
+            'Running and finished jobs.',
             action: _pillBtn(
-                'Hapus Selesai',
+                'Clear Finished',
                 Icons.cleaning_services_outlined,
                 jobs.any((j) => j.status != 'jalan')
                     ? () {
@@ -3035,7 +3042,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             builder: (_, __, ___) {
               if (jobs.isEmpty) {
                 return _panel(Text(
-                    'Antrian kosong bang. Convert / potong dulu yak.',
+                    'Queue is empty. Convert or cut something first.',
                     style: TextStyle(fontSize: 12, color: t.muted)));
               }
               return ListView.separated(
@@ -3044,10 +3051,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 itemBuilder: (_, i) {
                   final j = jobs[i];
                   final label = switch (j.status) {
-                    'jalan' => 'Jalan ${(j.progress * 100).round()}%',
-                    'selesai' => 'Selesai',
-                    'batal' => 'Batal',
-                    _ => 'Gagal',
+                    'jalan' => 'Running ${(j.progress * 100).round()}%',
+                    'selesai' => 'Done',
+                    'batal' => 'Cancelled',
+                    _ => 'Failed',
                   };
                   return _panel(Row(children: [
                     Container(
@@ -3088,7 +3095,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             Align(
                               alignment: Alignment.centerRight,
                               child: _pillBtn(
-                                  'Batal', Icons.close, _cancelActive,
+                                  'Cancelled', Icons.close, _cancelActive,
                                   small: true, width: 84),
                             ),
                           ],
@@ -3100,7 +3107,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                           fontSize: 11, color: t.muted))),
-                              _pillBtn('Buka Folder', Icons.folder_outlined,
+                              _pillBtn('Open Folder', Icons.folder_outlined,
                                   () => _openFolderOf(j.output),
                                   small: true, width: 122),
                             ]),
@@ -3120,10 +3127,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader('Riwayat & Sistem', 'Riwayat',
-            'Ekspor terakhir kamu.',
+        _pageHeader('History & System', 'History',
+            'Your recent exports.',
             action: _pillBtn(
-                'Hapus Riwayat',
+                'Clear History',
                 Icons.delete_outline,
                 history.isEmpty
                     ? null
@@ -3132,21 +3139,22 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         unawaited(_saveHistory());
                       },
                 small: true,
-                width: 140)),
+                width: 152)),
         const SizedBox(height: 24),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Row(children: [
-            Expanded(flex: 5, child: _lab('BERKAS')),
-            Expanded(flex: 2, child: _lab('WAKTU')),
-            Expanded(flex: 3, child: _lab('LOKASI')),
+            const SizedBox(width: 108),
+            Expanded(flex: 5, child: _lab('File')),
+            Expanded(flex: 2, child: Center(child: _lab('Time'))),
+            Expanded(flex: 3, child: Center(child: _lab('Location'))),
             const SizedBox(width: 122),
           ]),
         ),
         const SizedBox(height: 10),
         Expanded(
           child: history.isEmpty
-              ? _panel(Text('Belum ada riwayat ekspor.',
+              ? _panel(Text('No export history yet.',
                   style: TextStyle(fontSize: 12, color: t.muted)))
               : ListView.separated(
                   itemCount: history.length,
@@ -3156,6 +3164,15 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                     final d = DateTime.fromMillisecondsSinceEpoch(e.ts);
                     final when =
                         '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+                    String short(String v, int n) => v.length <= n
+                        ? v
+                        : '${v.substring(0, n - 9)}…${v.substring(v.length - 8)}';
+                    final kindEn = switch (e.kind) {
+                      'Potong Video' => 'Cut Video',
+                      'Potong Gambar' => 'Crop Image',
+                      'Simpan Frame' => 'Save Frame',
+                      _ => e.kind.replaceAll('Convert MP4 ke', 'Convert MP4 to'),
+                    };
                     return _panel(Row(children: [
                       Container(
                           width: 92,
@@ -3172,14 +3189,14 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(e.kind,
+                              Text(short(kindEn, 28),
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
                                       color: t.text)),
                               const SizedBox(height: 3),
-                              Text(e.input,
+                              Text(short(e.input, 34),
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                       fontSize: 12.5, color: t.muted)),
@@ -3187,15 +3204,21 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                       ),
                       Expanded(
                           flex: 2,
-                          child: Text(when,
-                              style: TextStyle(fontSize: 13, color: t.muted))),
+                          child: Center(
+                              child: Text(when,
+                                  textAlign: TextAlign.center,
+                                  style:
+                                      TextStyle(fontSize: 13, color: t.text)))),
                       Expanded(
                           flex: 3,
-                          child: Text(e.output,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13, color: t.muted))),
+                          child: Center(
+                              child: Text(short(e.output, 36),
+                                  textAlign: TextAlign.center,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      TextStyle(fontSize: 13, color: t.text)))),
                       if (e.output.isNotEmpty)
-                        _pillBtn('Buka', Icons.folder_outlined,
+                        _pillBtn('Open', Icons.folder_outlined,
                             () => _openFolderOf(e.output),
                             small: true, width: 122),
                     ]));
@@ -3213,7 +3236,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         child: Semantics(
           button: true,
           selected: active,
-          label: 'Tema $title',
+          label: '$title theme',
           child: ExcludeSemantics(
             child: Focus(
               canRequestFocus: false,
@@ -3334,25 +3357,25 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader('Riwayat & Sistem', 'Pengaturan',
-            'Tema, folder, performa, diagnostik.'),
+        _pageHeader('History & System', 'Settings',
+            'Theme, folder, performance, diagnostics.'),
         const SizedBox(height: 20),
         _panel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _lab('TEMA'),
+          _lab('Theme'),
           const SizedBox(height: 12),
           Row(children: [
-            themeCard('terang', 'Terang', 'Putih bersih'),
+            themeCard('terang', 'Light', 'Clean white'),
             const SizedBox(width: 10),
-            themeCard('gelap', 'Gelap', 'Hitam pekat'),
+            themeCard('gelap', 'Dark', 'Deep black'),
             const SizedBox(width: 10),
-            themeCard('sistem', 'Sistem', 'Ikuti Windows'),
+            themeCard('sistem', 'System', 'Follow Windows'),
           ]),
         ])),
         const SizedBox(height: 16),
         _panel(Column(children: [
           Row(children: [
-            rowText('Folder simpan', p.outDir),
-            _pillBtn('Ubah', Icons.folder_outlined,
+            rowText('Save folder', p.outDir),
+            _pillBtn('Change', Icons.folder_outlined,
                 busy || picking ? null : _changeFolder,
                 small: true, width: 92),
           ]),
@@ -3362,17 +3385,20 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         const SizedBox(height: 16),
         _panel(Column(children: [
           Row(children: [
-            rowText('Diagnostik', 'Log buat lapor bug.'),
-            _pillBtn('Buka Log', Icons.description_outlined, _openDiagLog,
-                small: true, width: 112),
+            rowText('Diagnostics', 'Log for bug reports.'),
+            _pillBtn('Open Log', Icons.description_outlined, _openDiagLog,
+                small: true, width: 104),
             const SizedBox(width: 8),
-            _pillBtn('Salin Log', Icons.copy_outlined, _copyDiagLog,
-                small: true, width: 112),
+            _pillBtn('Copy Log', Icons.copy_outlined, _copyDiagLog,
+                small: true, width: 104),
+            const SizedBox(width: 8),
+            _pillBtn('Clear Log', Icons.delete_outline, _clearDiagLog,
+                small: true, width: 104),
           ]),
           divider(),
           Row(children: [
-            rowText('Tentang', 'Frame v$kVersion · by Eja · Becca Labs'),
-            _chip('Terbaru', false, null),
+            rowText('About', 'Frame v$kVersion · by Eja · Becca Labs'),
+            _chip('Latest', false, null),
           ]),
         ])),
       ]),
@@ -3426,7 +3452,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                                 height: 72),
                             const SizedBox(height: 8),
                             Text(
-                                hasFile ? 'Memuat preview…' : 'Belum ada video',
+                                hasFile ? 'Memuat preview…' : 'No video yet',
                                 style: TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w700,
@@ -3434,8 +3460,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             const SizedBox(height: 8),
                             Text(
                                 hasFile
-                                    ? 'Sebentar bang, frame lagi diambil'
-                                    : 'Klik buka video, atau drag & drop file ke sini',
+                                    ? 'One moment, grabbing the frame'
+                                    : 'Click to open a video, or drag & drop a file here',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(fontSize: 12, color: t.muted)),
                           ]),
@@ -3471,7 +3497,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             color: Colors.black.withOpacity(0.65),
                             borderRadius: BorderRadius.circular(16)),
                         child: Text(
-                            '${fmtTime(posV)} / ${fmtTime(duration)}${playing ? '' : ' • tanpa audio'}',
+                            '${fmtTime(posV)} / ${fmtTime(duration)}${playing ? '' : ' • no audio'}',
                             style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -3536,7 +3562,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Akselerasi GPU (QuickSync)',
+            Text('GPU acceleration (QuickSync)',
                 style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
@@ -3544,8 +3570,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             const SizedBox(height: 2),
             Text(
                 qsvDecode
-                    ? 'QuickSync kedeteksi di laptop ini.'
-                    : 'QuickSync ora kedeteksi, jalan pake CPU.',
+                    ? 'QuickSync detected on this laptop.'
+                    : 'QuickSync not detected, running on CPU.',
                 style: TextStyle(fontSize: 12, color: t.muted)),
           ]),
         ),
@@ -3562,11 +3588,11 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         ),
       ]),
       const SizedBox(height: 8),
-      switchRow('PNG cepat', p.pngFast, (v) {
+      switchRow('Fast PNG', p.pngFast, (v) {
         setState(() => p.pngFast = v);
         _savePrefs();
       }),
-      switchRow('Potong GPU', p.cutGpu, (v) {
+      switchRow('GPU cut', p.cutGpu, (v) {
         setState(() => p.cutGpu = v);
         _savePrefs();
       }),
@@ -3593,33 +3619,26 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     return Row(children: [
       Expanded(child: _timeBox(label, value)),
       const SizedBox(width: 7),
-      _pillBtn('Set', Icons.gps_fixed, onSet, small: true, width: 84),
+      _pillBtn('Set', Icons.gps_fixed, onSet, small: true, width: 84, sameBox: true),
     ]);
   }
 
   Widget _timeBox(String label, double v) {
+    // Cuma jam/menit/detik, tanpa tulisan Start/End di dalam kotak.
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      height: 37,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
           color: t.timeBox, borderRadius: BorderRadius.circular(10)),
-      child: Row(children: [
-        Flexible(
-          child: Text(label,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 10, fontWeight: FontWeight.w700, color: t.muted)),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(fmtTime(v),
-                style: TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w700, color: t.text)),
-          ),
-        ),
-      ]),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(fmtTime(v),
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+                fontSize: 14, fontWeight: FontWeight.w600, color: t.text)),
+      ),
     );
   }
 
@@ -3631,7 +3650,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _gridRow(
-                'FORMAT',
+                'Format',
                 _segmented([
                   ('PNG', p.formatPng,
                       dis ? null : () { setState(() => p.formatPng = true); _savePrefs(); }),
@@ -3640,7 +3659,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                 ])),
             if (!p.formatPng)
               _gridRow(
-                  'KUALITAS',
+                  'Quality',
                   Row(children: [
                     Expanded(
                       child: SliderTheme(
@@ -3659,32 +3678,32 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         style: TextStyle(fontSize: 12, color: t.muted)),
                   ])),
             _gridRow(
-                'INTERVAL',
+                'Interval',
                 _segmented([
                   for (final v in [0.1, 0.5, 1.0, 2.0, 5.0])
-                    (fmtDur(v), p.interval == v,
+                    (v == v.roundToDouble() ? v.toInt().toString() : v.toString(), p.interval == v,
                         dis ? null : () { setState(() => p.interval = v); _savePrefs(); }),
                 ])),
             _gridRow(
-                'MODE',
+                'Mode',
                 _segmented([
-                  ('Frame unik', p.batchMode == 'unik',
+                  ('Unique frames', p.batchMode == 'unik',
                       dis ? null : () { setState(() => p.batchMode = 'unik'); _savePrefs(); }),
-                  ('Sesuai interval', p.batchMode == 'interval',
+                  ('Exact interval', p.batchMode == 'interval',
                       dis ? null : () { setState(() => p.batchMode = 'interval'); _savePrefs(); }),
-                  ('Interpolasi', p.batchMode == 'interpolasi',
+                  ('Interpolate', p.batchMode == 'interpolasi',
                       dis ? null : () { setState(() => p.batchMode = 'interpolasi'); _savePrefs(); }),
                 ])),
             if (p.batchMode == 'interpolasi')
               Padding(
                 padding: const EdgeInsets.only(bottom: 14),
                 child: Text(
-                    'Interpolasi berat + bisa ada artefak di gerakan cepet.',
+                    'Interpolation is heavy and may artifact on fast motion.',
                     style: TextStyle(fontSize: 11, color: t.muted, height: 1.4)),
               ),
             _gridRow(
-                'MULAI',
-                _rangeRow('Mulai', batchStart,
+                'Start',
+                _rangeRow('Start', batchStart,
                     hasFile && !dis
                         ? () => setState(() {
                               batchStart = pos;
@@ -3692,8 +3711,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             })
                         : null)),
             _gridRow(
-                'SELESAI',
-                _rangeRow('Selesai', batchEnd,
+                'End',
+                _rangeRow('Done', batchEnd,
                     hasFile && !dis
                         ? () => setState(() {
                               batchEnd = pos;
@@ -3709,18 +3728,18 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: t.text))),
-              Text('Estimasi ${_fmtBytes(_batchEstBytes)}',
+              Text('Estimated ${_fmtBytes(_batchEstBytes)}',
                   style: TextStyle(fontSize: 12.5, color: t.muted)),
             ]),
             if (batchEst > 1000)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
-                    '⚠ $batchEst frame itu banyak bang, prosesnya lama.',
+                    '⚠ $batchEst frames is a lot, this will take a while.',
                     style: TextStyle(fontSize: 11, color: t.muted)),
               ),
             const SizedBox(height: 14),
-            _pillBtn('Simpan Frame', Icons.image_outlined,
+            _pillBtn('Save Frame', Icons.image_outlined,
                 hasFile && !dis ? _saveFrame : null,
                 small: true),
           ]),
@@ -3728,7 +3747,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       ),
       _progressBar(),
       const SizedBox(height: 10),
-      _pillBtn('Ambil Batch', Icons.layers_outlined,
+      _pillBtn('Extract Batch', Icons.layers_outlined,
           hasFile && !dis ? _saveBatch : null,
           primary: true),
     ]);
@@ -3756,8 +3775,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _gridRow(
-                'MULAI',
-                _rangeRow('Mulai', cutStart,
+                'Start',
+                _rangeRow('Start', cutStart,
                     hasFile && !dis
                         ? () => setState(() {
                               cutStart = pos;
@@ -3765,8 +3784,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             })
                         : null)),
             _gridRow(
-                'SELESAI',
-                _rangeRow('Selesai', cutEnd,
+                'End',
+                _rangeRow('Done', cutEnd,
                     hasFile && !dis
                         ? () => setState(() {
                               cutEnd = pos;
@@ -3774,23 +3793,23 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             })
                         : null)),
             _gridRow(
-                'MODE',
+                'Mode',
                 _segmented([
-                  ('Cepat', p.cutFast,
+                  ('Fast', p.cutFast,
                       dis ? null : () { setState(() => p.cutFast = true); _savePrefs(); }),
-                  ('Akurat', !p.cutFast,
+                  ('Accurate', !p.cutFast,
                       dis ? null : () { setState(() => p.cutFast = false); _savePrefs(); }),
                 ])),
             Container(height: 1, color: t.divider),
             const SizedBox(height: 14),
-            summary('Durasi', '${fmtDur(cutEnd - cutStart)} dtk'),
-            summary('Mode', p.cutFast ? 'Cepat' : 'Akurat'),
+            summary('Duration', '${fmtDur(cutEnd - cutStart)}s'),
+            summary('Mode', p.cutFast ? 'Fast' : 'Accurate'),
           ]),
         ),
       ),
       _progressBar(),
       const SizedBox(height: 10),
-      _pillBtn('Potong Video', Icons.content_cut,
+      _pillBtn('Cut Video', Icons.content_cut,
           hasFile && !dis ? _doCut : null,
           primary: true),
     ]);

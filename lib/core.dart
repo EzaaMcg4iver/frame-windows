@@ -14,9 +14,9 @@ String fmtTime(double t) {
 }
 
 String fmtDur(double t) =>
-    math.max(0, t).toStringAsFixed(1).replaceAll('.', ',');
+    math.max(0, t).toStringAsFixed(1);
 
-String fmtNum(double t, int dec) => t.toStringAsFixed(dec).replaceAll('.', ',');
+String fmtNum(double t, int dec) => t.toStringAsFixed(dec);
 
 /// Interval efektif batch. Mode unik: ora lebih rapat dari fps sumber
 /// (anti frame duplikat). Mode sesuai interval: paksa interval user.
