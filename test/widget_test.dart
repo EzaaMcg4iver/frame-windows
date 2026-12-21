@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:conkframe/core.dart';
-import 'package:conkframe/main.dart';
+import 'package:frame/core.dart';
+import 'package:frame/main.dart';
 
 void main() {
   group('core', () {
@@ -216,11 +216,11 @@ Input #0, matroska,webm, from 'x.mkv':
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const ConkFrameApp());
-    expect(find.text('ConkFrame'), findsOneWidget);
+    await tester.pumpWidget(const FrameApp());
+    expect(find.text('Frame'), findsOneWidget);
     for (final label in [
       'Beranda',
-      'Convert MP4→PNG',
+      'Convert MP4 → PNG',
       'Potong Video',
       'Potong Gambar',
       'Antrian',
@@ -229,7 +229,7 @@ Input #0, matroska,webm, from 'x.mkv':
     ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
-    await tester.tap(find.text('Convert MP4→PNG').first);
+    await tester.tap(find.text('Convert MP4 → PNG').first);
     await tester.pump();
     expect(find.text('Convert MP4 ke PNG'), findsOneWidget);
     expect(find.text('Simpan Frame'), findsOneWidget);
@@ -241,7 +241,7 @@ Input #0, matroska,webm, from 'x.mkv':
     expect(find.text('4:5'), findsOneWidget);
     await tester.tap(find.text('Pengaturan').first);
     await tester.pump();
-    expect(find.text('Simple aja, tema doang yang utama.'), findsOneWidget);
+    expect(find.text('Tema, folder simpan, dan performa.'), findsOneWidget);
     expect(find.textContaining('Terang'), findsWidgets);
     expect(find.text('Sistem'), findsOneWidget);
   });
@@ -252,10 +252,10 @@ Input #0, matroska,webm, from 'x.mkv':
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const MediaQuery(
       data: MediaQueryData(textScaler: TextScaler.linear(2)),
-      child: ConkFrameApp(),
+      child: FrameApp(),
     ));
     await tester.pump();
-    expect(find.text('ConkFrame'), findsOneWidget);
+    expect(find.text('Frame'), findsOneWidget);
   });
 
   test('uniqueCandidateName suffix sebelum ekstensi', () {
@@ -266,7 +266,7 @@ Input #0, matroska,webm, from 'x.mkv':
 
   test('renameToUnique folder final sudah ada -> geser (2), lama utuh',
       () async {
-    final tmp = await Directory.systemTemp.createTemp('conkframe-test');
+    final tmp = await Directory.systemTemp.createTemp('frame-test');
     addTearDown(() => tmp.delete(recursive: true));
     // Folder final hasil batch sebelumnya sudah ada + isinya.
     final existing = Directory('${tmp.path}/VID-frames-unik')..createSync();
@@ -286,7 +286,7 @@ Input #0, matroska,webm, from 'x.mkv':
   });
 
   test('renameToUnique file final sudah ada -> geser (2)', () async {
-    final tmp = await Directory.systemTemp.createTemp('conkframe-test');
+    final tmp = await Directory.systemTemp.createTemp('frame-test');
     addTearDown(() => tmp.delete(recursive: true));
     File('${tmp.path}/video-potong.mp4').writeAsStringSync('lama');
     final partial = File('${tmp.path}/video-potong.partial.mp4')

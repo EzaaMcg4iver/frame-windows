@@ -1,9 +1,7 @@
 // ignore_for_file: deprecated_member_use
-// ConkFrame v0.4.3 Flutter Windows — layout no.4 Split Inspector,
-// logo no.3 Crop Scissors. Mono hitam/putih, tema gelap inversi.
-// ffmpeg.exe wajib sebelahan ConkFrame.exe (installer yang masang).
-// v0.4.3: fix-all audit round 2+3 + optimalisasi Advan Workpro,
-// updater tetap dicabut, pipeline installer-only (ora portable).
+// Frame v0.6.0 Flutter Windows by Becca Labs — redesign brand kit mono,
+// logo Stacked Frames. ffmpeg.exe wajib sebelahan Frame.exe (installer).
+// Pipeline installer-only, tanpa updater.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -14,7 +12,7 @@ import 'package:flutter/services.dart';
 
 import 'core.dart';
 
-const kVersion = '0.5.5';
+const kVersion = '0.6.0';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,16 +26,16 @@ void main(List<String> args) {
       break;
     }
   }
-  runApp(ConkFrameApp(initialFile: initial));
+  runApp(FrameApp(initialFile: initial));
 }
 
-class ConkFrameApp extends StatelessWidget {
+class FrameApp extends StatelessWidget {
   final String? initialFile;
-  const ConkFrameApp({super.key, this.initialFile});
+  const FrameApp({super.key, this.initialFile});
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ConkFrame',
+      title: 'Frame',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         fontFamily: 'Inter',
@@ -56,32 +54,37 @@ class ConkFrameApp extends StatelessWidget {
 class T {
   final bool dark;
   const T(this.dark);
-  Color get bg => dark ? const Color(0xFF0A0A0A) : Colors.white;
+  // Token brand kit Becca Labs persis.
+  Color get bg => dark ? const Color(0xFF0E0E12) : const Color(0xFFFAFAFC);
+  Color get card => dark ? const Color(0xFF16161C) : const Color(0xFFFFFFFF);
+  Color get container =>
+      dark ? const Color(0xFF1C1C22) : const Color(0xFFF0F0F4);
   Color get barBorder =>
-      dark ? const Color(0xFF262626) : const Color(0xFFD9D9D9);
-  Color get tabs => dark ? const Color(0xFF1C1C1C) : const Color(0xFFEEEEEE);
-  Color get tabText => dark ? const Color(0xFFAAAAAA) : const Color(0xFF595959);
-  Color get activeBg => dark ? Colors.white : const Color(0xFF111111);
-  Color get activeText => dark ? Colors.black : Colors.white;
-  Color get text => dark ? const Color(0xFFF2F2F2) : const Color(0xFF111111);
-  Color get muted => dark ? const Color(0xFFAAAAAA) : const Color(0xFF595959);
-  Color get btn => dark ? const Color(0xFF1C1C1C) : const Color(0xFFF2F2F2);
-  Color get btnBorder =>
-      dark ? const Color(0xFF2C2C2C) : const Color(0xFFCCCCCC);
-  Color get chip => dark ? const Color(0xFF1E1E1E) : const Color(0xFFEEEEEE);
-  Color get chipText =>
-      dark ? const Color(0xFFCCCCCC) : const Color(0xFF333333);
-  Color get track => dark ? const Color(0xFF333333) : const Color(0xFFD9D9D9);
-  Color get fill => dark ? Colors.white : const Color(0xFF111111);
-  Color get emptyBg => dark ? const Color(0xFF161616) : const Color(0xFFF6F6F6);
-  Color get topbar => dark ? const Color(0xFF101010) : const Color(0xFFFAFAFA);
-  Color get inspector =>
-      dark ? const Color(0xFF141414) : const Color(0xFFF6F6F6);
-  Color get iconBtn => dark ? const Color(0xFF222222) : const Color(0xFFF0F0F0);
-  Color get timeBox => dark ? const Color(0xFF1C1C1C) : const Color(0xFFEEEEEE);
-  Color get divider => dark ? const Color(0xFF262626) : const Color(0xFFD9D9D9);
-  Color get lab => dark ? const Color(0xFF999999) : const Color(0xFF595959);
-  Color get warn => dark ? const Color(0xFFF59E0B) : const Color(0xFFB45309);
+      dark ? const Color(0xFF2C2C35) : const Color(0xFFE4E4EA);
+  Color get borderHover =>
+      dark ? const Color(0xFF3A3A46) : const Color(0xFFC9C9D4);
+  Color get tabs => container;
+  Color get tabText => muted;
+  Color get activeBg =>
+      dark ? const Color(0xFFFFFFFF) : const Color(0xFF111114);
+  Color get activeText =>
+      dark ? const Color(0xFF111114) : const Color(0xFFFFFFFF);
+  Color get text => dark ? const Color(0xFFF4F4F6) : const Color(0xFF111114);
+  Color get muted => dark ? const Color(0xFFA3A3AF) : const Color(0xFF6B6B76);
+  Color get btn => card;
+  Color get btnBorder => barBorder;
+  Color get chip => container;
+  Color get chipText => text;
+  Color get track => container;
+  Color get fill => text;
+  Color get emptyBg => container;
+  Color get topbar => bg;
+  Color get inspector => card;
+  Color get iconBtn => container;
+  Color get timeBox => container;
+  Color get divider => barBorder;
+  Color get lab => muted;
+  Color get warn => text; // mono total, ora ada warna aksen
 }
 
 class Job {
@@ -99,8 +102,8 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
-  static const _dropChannel = MethodChannel('conkframe/drop');
-  static const _windowChannel = MethodChannel('conkframe/window');
+  static const _dropChannel = MethodChannel('frame/drop');
+  static const _windowChannel = MethodChannel('frame/window');
   static const _imageExts = ['png', 'jpg', 'jpeg', 'webp', 'bmp'];
   static const _videoExts = [
     'mp4',
@@ -143,6 +146,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String get status => statusN.value;
   set status(String s) => statusN.value = s;
   final previewN = ValueNotifier<Uint8List?>(null);
+  final filmstripN = ValueNotifier<List<Uint8List?>>(const []);
   Timer? _playTimer, _previewDebounce, _prefsDebounce, _cancelTimer;
   int _previewGen = 0, _loadGen = 0;
   bool _previewBusy = false, _previewPending = false;
@@ -211,8 +215,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Directory get _prefsDir {
     final appdata = Platform.environment['APPDATA'];
-    if (appdata != null) return Directory('$appdata\\ConkFrame');
-    return Directory('${Platform.environment['HOME']}/.config/conkframe');
+    if (appdata != null) return Directory('$appdata\\Frame');
+    return Directory('${Platform.environment['HOME']}/.config/frame');
+  }
+
+  // Migrasi sekali dari folder data versi lama (setting/riwayat/log).
+  void _migrateOldData() {
+    try {
+      final appdata = Platform.environment['APPDATA'];
+      final old = appdata != null
+          ? Directory('$appdata\\ConkFrame')
+          : Directory('${Platform.environment['HOME']}/.config/conkframe');
+      if (!old.existsSync()) return;
+      _prefsDir.createSync(recursive: true);
+      for (final name in [
+        'settings.json',
+        'history.json',
+        'diagnostik.log',
+        'theme.txt'
+      ]) {
+        final src = File('${old.path}${Platform.pathSeparator}$name');
+        final dst = File('${_prefsDir.path}${Platform.pathSeparator}$name');
+        if (src.existsSync() && !dst.existsSync()) src.copySync(dst.path);
+      }
+    } catch (_) {}
   }
 
   File get _prefsFile =>
@@ -233,7 +259,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Platform.environment['HOME'] ??
         '.';
     final defaultOut =
-        '$profile${Platform.pathSeparator}Pictures${Platform.pathSeparator}ConkFrame';
+        '$profile${Platform.pathSeparator}Pictures${Platform.pathSeparator}Frame';
+    _migrateOldData();
     p = Prefs()..outDir = defaultOut;
     _loadPrefs(defaultOut);
     _dropChannel.setMethodCallHandler((call) async {
@@ -309,6 +336,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     cropRectN.dispose();
     statusN.dispose();
     previewN.dispose();
+    filmstripN.dispose();
     super.dispose();
   }
 
@@ -319,11 +347,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _startupChecks() async {
     final ff = _ffmpeg;
     _diag('STARTUP',
-        'ConkFrame v$kVersion exe=${Platform.resolvedExecutable}\nffmpeg=$ff exists=${File(ff).existsSync()} size=${File(ff).existsSync() ? File(ff).lengthSync() : 0}');
+        'Frame v$kVersion exe=${Platform.resolvedExecutable}\nffmpeg=$ff exists=${File(ff).existsSync()} size=${File(ff).existsSync() ? File(ff).lengthSync() : 0}');
     if (!File(ff).existsSync()) {
       if (mounted) {
         setState(() => status =
-            'ffmpeg.exe ga ketemu sebelahan ConkFrame.exe bang. Install ulang yak.');
+            'ffmpeg.exe ga ketemu sebelahan Frame.exe bang. Install ulang yak.');
       }
       return;
     }
@@ -353,6 +381,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final f = _prefsFile;
       if (f.existsSync() && f.lengthSync() < 65536) {
         p = parsePrefs(jsonDecode(f.readAsStringSync()), defaultOut);
+        if (p.outDir.endsWith(
+            '${Platform.pathSeparator}Pictures${Platform.pathSeparator}ConkFrame')) {
+          p.outDir = defaultOut;
+        }
         return;
       }
     } catch (_) {}
@@ -389,7 +421,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await for (final f in Directory.systemTemp.list()) {
         final name = f.path.split(Platform.pathSeparator).last;
         // Cuma temp instance lama yang umurnya >1 jam, ora ganggu instance lain.
-        if (name.startsWith('conkframe-preview-') && name.endsWith('.jpg')) {
+        if (name.startsWith('frame-preview-') && name.endsWith('.jpg')) {
           try {
             final st = await f.stat();
             if (DateTime.now().difference(st.modified).inHours >= 1) {
@@ -487,7 +519,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       proc = await Process.start(_ffmpeg, args);
     } catch (_) {
-      throw 'ffmpeg ga ketemu / gagal jalan. Taruh ffmpeg.exe di folder yang sama dengan ConkFrame.exe.';
+      throw 'ffmpeg ga ketemu / gagal jalan. Taruh ffmpeg.exe di folder yang sama dengan Frame.exe.';
     }
     onProc?.call(proc);
     final outF = proc.stdout.transform(utf8.decoder).join();
@@ -543,7 +575,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       proc = await Process.start(_ffmpeg, args);
     } catch (_) {
-      throw 'ffmpeg ga ketemu / gagal jalan. Taruh ffmpeg.exe di folder yang sama dengan ConkFrame.exe.';
+      throw 'ffmpeg ga ketemu / gagal jalan. Taruh ffmpeg.exe di folder yang sama dengan Frame.exe.';
     }
     _activeProc = proc;
     progressN.value = 0;
@@ -910,12 +942,14 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         cutStart = 0;
         cutEnd = info.duration;
         previewN.value = null;
+        filmstripN.value = const [];
         playing = false;
         busy = false;
         status = 'Video kebuka. Geser slider, presisi 0,1 detik.';
       });
       _setPos(0);
       _requestPreview(immediate: true);
+      unawaited(_loadFilmstrip(gen));
     } catch (e) {
       if (gen == _loadGen && mounted) {
         setState(() {
@@ -937,6 +971,56 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       "scale='min(960,iw)':'min(960,ih)':force_original_aspect_ratio=decrease",
       'scale=trunc(iw/2)*2:trunc(ih/2)*2',
     ];
+  }
+
+  // Filmstrip 6 thumbnail merata sepanjang video, klik buat seek.
+  Future<void> _loadFilmstrip(int gen) async {
+    final f = file;
+    final pr = probe;
+    if (f == null || pr == null || duration <= 0) return;
+    final thumbs = List<Uint8List?>.filled(6, null);
+    for (var i = 0; i < 6; i++) {
+      if (gen != _loadGen || !mounted) return;
+      final at = duration * (i + 0.5) / 6;
+      final tmp =
+          '${Directory.systemTemp.path}${Platform.pathSeparator}frame-thumb-$pid-$i-${_rand.nextInt(1 << 30)}.jpg';
+      try {
+        await _ffmpegOk(
+            (hw) => [
+                  '-hide_banner',
+                  '-loglevel',
+                  'error',
+                  if (hw) ..._hwArgs,
+                  '-threads',
+                  '2',
+                  '-ss',
+                  (at + pr.startOffset).toStringAsFixed(3),
+                  '-i',
+                  _long(f),
+                  '-map',
+                  '0:${pr.streamIndex}',
+                  '-frames:v',
+                  '1',
+                  '-vf',
+                  _vf(hw, ["scale='min(320,iw)':-2"]),
+                  '-q:v',
+                  '6',
+                  '-y',
+                  tmp,
+                ],
+            timeout: const Duration(seconds: 20));
+        thumbs[i] = await File(tmp).readAsBytes();
+        if (gen == _loadGen && mounted) {
+          filmstripN.value = List.of(thumbs);
+        }
+      } catch (_) {
+        // thumbnail gagal: biarin placeholder, ora ganggu workspace
+      } finally {
+        try {
+          await File(tmp).delete();
+        } catch (_) {}
+      }
+    }
   }
 
   void _requestPreview({bool immediate = false}) {
@@ -971,7 +1055,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     final gen = ++_previewGen;
     final loadGen = _loadGen;
     final tmp =
-        '${Directory.systemTemp.path}${Platform.pathSeparator}conkframe-preview-$pid-$gen-${_rand.nextInt(1 << 30)}.jpg';
+        '${Directory.systemTemp.path}${Platform.pathSeparator}frame-preview-$pid-$gen-${_rand.nextInt(1 << 30)}.jpg';
     try {
       List<String> build(bool hw) => [
             '-hide_banner',
@@ -1638,7 +1722,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     try {
       await _ensureOutDir(p.outDir);
       final tmp =
-          '${Directory.systemTemp.path}${Platform.pathSeparator}conkframe-crop-$pid-${_rand.nextInt(1 << 30)}.png';
+          '${Directory.systemTemp.path}${Platform.pathSeparator}frame-crop-$pid-${_rand.nextInt(1 << 30)}.png';
       final at = math.min(pos, math.max(0.0, duration - 0.05));
       await _ffmpegOk(
           (hw) => [
@@ -1760,31 +1844,32 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           canRequestFocus: false,
           child: SizedBox(
             width: width,
-            height: small ? 34 : 38,
+            height: small ? 37 : 44,
             child: Material(
               color: !enabled
                   ? (isDark ? const Color(0xFF2B2B2B) : const Color(0xFFE7E7E7))
                   : (primary ? t.activeBg : t.btn),
-              shape: StadiumBorder(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                   side: primary
                       ? BorderSide.none
                       : BorderSide(color: t.btnBorder)),
               child: InkWell(
-                customBorder: const StadiumBorder(),
+                borderRadius: BorderRadius.circular(12),
                 onTap: onTap,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 17),
                   child: Row(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(icon, size: 15, color: fg),
+                        Icon(icon, size: 17, color: fg),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(label,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                   color: fg)),
                         ),
@@ -1809,15 +1894,19 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
         child: Focus(
           canRequestFocus: false,
           child: SizedBox(
-            height: 36,
+            height: 34,
             child: Material(
               color: active ? t.activeBg : t.chip,
-              shape: const StadiumBorder(),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: active
+                      ? BorderSide.none
+                      : BorderSide(color: t.barBorder)),
               child: InkWell(
-                customBorder: const StadiumBorder(),
+                borderRadius: BorderRadius.circular(10),
                 onTap: onTap,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 13),
                   child: Row(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1832,8 +1921,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                           child: Text(label,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
                                   color: active ? t.activeText : t.chipText)),
                         ),
                       ]),
@@ -1848,9 +1937,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   Widget _lab(String s) => Text(s,
       style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1.2,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.96,
           color: t.lab));
 
   SliderThemeData get _sliderTheme => SliderThemeData(
@@ -1964,97 +2053,161 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   static const _nav = [
     ('Beranda', Icons.home_outlined),
-    ('Convert MP4→PNG', Icons.image_outlined),
+    ('Convert MP4 → PNG', Icons.image_outlined),
     ('Potong Video', Icons.content_cut),
     ('Potong Gambar', Icons.crop),
-    ('Antrian', Icons.queue_outlined),
+    ('Antrian', Icons.format_list_bulleted),
     ('Riwayat', Icons.history),
-    ('Pengaturan', Icons.settings_outlined),
+    ('Pengaturan', Icons.tune),
   ];
 
   Widget _sidebar() {
-    return Container(
-      width: 196,
-      decoration: BoxDecoration(
-          color: t.topbar,
-          border: Border(right: BorderSide(color: t.barBorder))),
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Image.asset(
-              isDark
-                  ? 'assets/conkframe-logo-white.png'
-                  : 'assets/conkframe-logo-black.png',
-              width: 28,
-              height: 28),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Text('ConkFrame',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: t.text)),
-          ),
-        ]),
-        const SizedBox(height: 18),
-        for (final (i, (label, icon)) in _nav.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Semantics(
-              button: true,
-              selected: page == i,
-              label: label,
-              child: ExcludeSemantics(
-                child: Focus(
-                  canRequestFocus: false,
-                  child: Material(
-                    color: page == i ? t.activeBg : Colors.transparent,
-                    borderRadius: BorderRadius.circular(9),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(9),
-                      onTap: () {
-                        _stopPlay();
-                        setState(() => page = i);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
-                        child: Row(children: [
-                          Icon(icon,
-                              size: 16,
-                              color: page == i ? t.activeText : t.tabText),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(label,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: page == i
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color:
-                                        page == i ? t.activeText : t.tabText)),
+    Widget navItem(int i) {
+      final (label, icon) = _nav[i];
+      final active = page == i;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Semantics(
+          button: true,
+          selected: active,
+          label: label,
+          child: ExcludeSemantics(
+            child: Focus(
+              canRequestFocus: false,
+              child: Material(
+                color: active ? t.container : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    _stopPlay();
+                    setState(() => page = i);
+                  },
+                  child: SizedBox(
+                    height: 38,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(children: [
+                        Icon(icon, size: 17, color: active ? t.text : t.muted),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(label,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: active ? t.text : t.muted)),
+                        ),
+                        if (i == 4 && jobs.any((j) => j.status == 'jalan'))
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                                color: t.fill, shape: BoxShape.circle),
                           ),
-                          if (i == 4 && jobs.any((j) => j.status == 'jalan'))
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                  color: page == i ? t.activeText : t.fill,
-                                  shape: BoxShape.circle),
-                            ),
-                        ]),
-                      ),
+                      ]),
                     ),
                   ),
                 ),
               ),
             ),
           ),
+        ),
+      );
+    }
+
+    Widget groupLabel(String label) => Padding(
+          padding: const EdgeInsets.fromLTRB(12, 18, 12, 8),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.88,
+                  color: t.muted)),
+        );
+
+    return Container(
+      width: 236,
+      decoration: BoxDecoration(
+          color: t.bg, border: Border(right: BorderSide(color: t.barBorder))),
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                  color: t.container, borderRadius: BorderRadius.circular(12)),
+              padding: const EdgeInsets.all(7),
+              child: Image.asset(isDark
+                  ? 'assets/frame-logo-white.png'
+                  : 'assets/frame-logo-black.png'),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('Frame',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                          color: t.text)),
+                  Text('by Becca Labs',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: t.muted)),
+                ])),
+          ]),
+        ),
+        groupLabel('KERJA'),
+        for (var i = 0; i < 4; i++) navItem(i),
+        groupLabel('RIWAYAT & SISTEM'),
+        for (var i = 4; i < 7; i++) navItem(i),
         const Spacer(),
-        Container(height: 1, color: t.divider),
-        const SizedBox(height: 8),
-        Text('${isDark ? '☾ Gelap' : '☀ Terang'} · v$kVersion',
-            style: TextStyle(fontSize: 11, color: t.muted)),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: t.card,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: t.barBorder)),
+          child: Row(children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE4E4EA))),
+              child: const Text('./B',
+                  style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontFamilyFallback: ['Consolas'],
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF111114))),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('Becca Labs',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: t.text)),
+                  Text('Frame v$kVersion',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: t.muted)),
+                ])),
+          ]),
+        ),
       ]),
     );
   }
@@ -2116,20 +2269,29 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     };
   }
 
-  Widget _pageHeader(String title, String subtitle, {Widget? action}) {
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget _pageHeader(String eyebrow, String title, String subtitle,
+      {Widget? action}) {
+    return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(eyebrow.toUpperCase(),
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1,
+                  color: t.muted)),
+          const SizedBox(height: 6),
           Text(title,
               style: TextStyle(
-                  fontSize: 21,
+                  fontSize: 36,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
+                  letterSpacing: -1.26,
+                  height: 1.05,
                   color: t.text)),
-          const SizedBox(height: 2),
+          const SizedBox(height: 8),
           Text(subtitle,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: t.muted)),
+              style: TextStyle(fontSize: 14.5, height: 1.6, color: t.muted)),
         ]),
       ),
       if (action != null) action,
@@ -2137,114 +2299,188 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
   }
 
   Widget _panel(Widget child) => Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: t.inspector,
-          borderRadius: BorderRadius.circular(13),
+          color: t.card,
+          borderRadius: BorderRadius.circular(21),
           border: Border.all(color: t.barBorder),
         ),
         child: child,
       );
 
   Widget _berandaPage() {
-    final done = history.where((e) => e.status == 'selesai').length;
+    final now = DateTime.now();
+    final doneMonth = history.where((e) {
+      final d = DateTime.fromMillisecondsSinceEpoch(e.ts);
+      return e.status == 'selesai' &&
+          d.year == now.year &&
+          d.month == now.month;
+    }).length;
     final frames = history.where((e) => e.kind.startsWith('Convert')).length;
     final cuts = history
         .where((e) => e.kind == 'Potong Video' || e.kind == 'Potong Gambar')
         .length;
-    final running = jobs.where((j) => j.status == 'jalan').firstOrNull;
+    Widget stat(String v, String label, String chip) => Expanded(
+          child: _panel(Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(v,
+                        style: TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -1,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: t.text)),
+                    const SizedBox(height: 2),
+                    Text(label,
+                        style: TextStyle(fontSize: 13.5, color: t.muted)),
+                  ]),
+            ),
+            _chip(chip, false, null),
+          ])),
+        );
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(34, 30, 34, 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader('Beranda', 'Video ke foto, satset bang.'),
-        const SizedBox(height: 14),
-        Row(children: [
-          for (final (v, l) in [
-            ('$done', 'Ekspor selesai'),
-            ('$frames', 'Convert MP4→PNG'),
-            ('$cuts', 'Potong video/gambar'),
-          ]) ...[
+        _pageHeader('Selamat datang', 'Beranda',
+            'Ambil frame dari video, potong, simpan. Tanpa ganggu kerjaanmu.',
+            action: _pillBtn('Buka Video', Icons.file_upload_outlined,
+                busy || picking ? null : _openFile,
+                primary: true, width: 150)),
+        const SizedBox(height: 24),
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
-                child: _panel(Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(v,
-                      style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: t.text)),
-                  Text(l, style: TextStyle(fontSize: 11, color: t.muted)),
-                ]))),
-            const SizedBox(width: 10),
-          ],
-        ]),
-        const SizedBox(height: 12),
-        _panel(
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _lab('VIDEO TERAKHIR'),
-          const SizedBox(height: 8),
-          Text(
-              hasFile
-                  ? '$fileName\n$fileMeta'
-                  : (history.isEmpty
-                      ? 'Belum ada video kebuka.'
-                      : history.first.input),
-              style: TextStyle(fontSize: 12, color: t.muted, height: 1.5)),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-                child: _pillBtn('Convert MP4 ke PNG', Icons.image_outlined,
-                    () => setState(() => page = 1),
-                    primary: true, small: true)),
-            const SizedBox(width: 8),
-            Expanded(
-                child: _pillBtn('Potong Video', Icons.content_cut,
-                    () => setState(() => page = 2),
-                    small: true)),
-            const SizedBox(width: 8),
-            Expanded(
-                child: _pillBtn(
-                    'Potong Gambar', Icons.crop, () => setState(() => page = 3),
-                    small: true)),
-          ]),
-        ])),
-        const SizedBox(height: 12),
-        _panel(ValueListenableBuilder<int>(
-          valueListenable: jobsN,
-          builder: (_, __, ___) =>
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _lab('ANTRIAN BERJALAN'),
-            const SizedBox(height: 8),
-            if (running == null)
-              Text('Ora ada proses jalan.',
-                  style: TextStyle(fontSize: 12, color: t.muted))
-            else ...[
-              Row(children: [
-                Expanded(
-                    child: Text('${running.kind} — ${running.input}',
+              flex: 16,
+              child: _panel(Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _lab('VIDEO TERAKHIR'),
+                    const SizedBox(height: 10),
+                    Text(
+                        hasFile
+                            ? fileName
+                            : (history.isEmpty
+                                ? 'Belum ada video'
+                                : history.first.input
+                                    .split(Platform.pathSeparator)
+                                    .last),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: t.text))),
-                Text('${(running.progress * 100).round()}%',
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: t.muted)),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: t.text)),
+                    const SizedBox(height: 4),
+                    Text(
+                        hasFile
+                            ? fileMeta
+                            : 'Buka video buat mulai ambil frame.',
+                        style: TextStyle(fontSize: 13.5, color: t.muted)),
+                    const SizedBox(height: 16),
+                    AspectRatio(
+                      aspectRatio: 16 / 8.4,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: ValueListenableBuilder<Uint8List?>(
+                          valueListenable: previewN,
+                          builder: (_, bytes, __) => bytes != null
+                              ? Image.memory(bytes, fit: BoxFit.cover)
+                              : Container(
+                                  color: t.container,
+                                  alignment: Alignment.center,
+                                  child: Image.asset(
+                                      isDark
+                                          ? 'assets/frame-logo-white.png'
+                                          : 'assets/frame-logo-black.png',
+                                      width: 56,
+                                      height: 56)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(spacing: 10, runSpacing: 10, children: [
+                      _pillBtn('Convert MP4 → PNG', Icons.image_outlined,
+                          () => setState(() => page = 1),
+                          primary: true),
+                      _pillBtn('Potong Video', Icons.content_cut,
+                          () => setState(() => page = 2)),
+                      _pillBtn('Potong Gambar', Icons.crop,
+                          () => setState(() => page = 3)),
+                    ]),
+                  ])),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              flex: 10,
+              child: Column(children: [
+                stat('$doneMonth', 'Ekspor selesai', 'Bulan ini'),
+                const SizedBox(height: 16),
+                stat('$frames', 'Frame MP4 → PNG', 'Total'),
+                const SizedBox(height: 16),
+                stat('$cuts', 'Potong video & gambar', 'Total'),
               ]),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                    value: running.progress,
-                    minHeight: 7,
-                    backgroundColor: t.track,
-                    color: t.fill),
-              ),
-            ],
+            ),
           ]),
-        )),
+        ),
+        const SizedBox(height: 24),
+        _lab('SEDANG BERJALAN'),
+        const SizedBox(height: 12),
+        ValueListenableBuilder<int>(
+          valueListenable: jobsN,
+          builder: (_, __, ___) {
+            final running = jobs.where((j) => j.status == 'jalan').firstOrNull;
+            if (running == null) {
+              return _panel(Text('Ora ada proses jalan. Santai dulu bang.',
+                  style: TextStyle(fontSize: 13.5, color: t.muted)));
+            }
+            return _panel(Row(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 124,
+                  height: 70,
+                  child: ValueListenableBuilder<Uint8List?>(
+                    valueListenable: previewN,
+                    builder: (_, bytes, __) => bytes != null
+                        ? Image.memory(bytes, fit: BoxFit.cover)
+                        : Container(color: t.container),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('${running.kind} — ${running.input}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: t.text)),
+                      const SizedBox(height: 3),
+                      Text('Jalan ${(running.progress * 100).round()}%',
+                          style: TextStyle(fontSize: 13, color: t.muted)),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                            value: running.progress,
+                            minHeight: 6,
+                            backgroundColor: t.track,
+                            color: t.fill),
+                      ),
+                    ]),
+              ),
+              const SizedBox(width: 16),
+              _pillBtn('Batal', Icons.close, _cancelActive, width: 96),
+            ]));
+          },
+        ),
       ]),
     );
   }
@@ -2254,16 +2490,16 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       required String subtitle,
       required Widget inspector}) {
     return Padding(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(34, 30, 34, 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader(title, subtitle,
+        _pageHeader('Video', title, subtitle,
             action: _pillBtn('Buka Video', Icons.file_upload_outlined,
                 busy || picking ? null : _openFile,
                 primary: true, width: 128)),
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
         Expanded(
           child: LayoutBuilder(builder: (context, c) {
-            final inspectorW = (c.maxWidth * 0.30).clamp(260.0, 310.0);
+            const inspectorW = 320.0;
             return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -2305,21 +2541,90 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                               ),
                               Text(fmtTime(duration),
                                   style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: t.muted)),
                             ]),
                           ),
+                          if (hasFile) ...[
+                            const SizedBox(height: 12),
+                            ValueListenableBuilder<List<Uint8List?>>(
+                              valueListenable: filmstripN,
+                              builder: (_, thumbs, __) => Row(children: [
+                                for (var i = 0; i < 6; i++) ...[
+                                  if (i > 0) const SizedBox(width: 10),
+                                  Expanded(
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: busy || picking
+                                          ? null
+                                          : () {
+                                              _stopPlay();
+                                              _seek(duration * (i + 0.5) / 6);
+                                            },
+                                      child: AspectRatio(
+                                        aspectRatio: 16 / 9,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: t.container,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                                color: (pos / duration * 6)
+                                                            .floor() ==
+                                                        i
+                                                    ? t.text
+                                                    : t.barBorder,
+                                                width: (pos / duration * 6)
+                                                            .floor() ==
+                                                        i
+                                                    ? 2
+                                                    : 1),
+                                          ),
+                                          clipBehavior: Clip.antiAlias,
+                                          child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                if (i < thumbs.length &&
+                                                    thumbs[i] != null)
+                                                  Image.memory(thumbs[i]!,
+                                                      fit: BoxFit.cover),
+                                                Positioned(
+                                                  left: 6,
+                                                  bottom: 4,
+                                                  child: Text(
+                                                      fmtTime(duration *
+                                                          (i + 0.5) /
+                                                          6),
+                                                      style: const TextStyle(
+                                                          fontSize: 10,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: Colors.white,
+                                                          shadows: [
+                                                            Shadow(
+                                                                blurRadius: 4)
+                                                          ])),
+                                                ),
+                                              ]),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ]),
+                            ),
+                          ],
                         ]),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 20),
                   Container(
                     width: inspectorW,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 16),
+                    padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                        color: t.inspector,
-                        borderRadius: BorderRadius.circular(16)),
+                        color: t.card,
+                        borderRadius: BorderRadius.circular(21),
+                        border: Border.all(color: t.barBorder)),
                     child: inspector,
                   ),
                 ]);
@@ -2332,12 +2637,13 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
   Widget _cropPage() {
     final name = cropFile?.split(Platform.pathSeparator).last;
     return Padding(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(34, 30, 34, 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _pageHeader(
+            'Gambar',
             'Potong Gambar',
             cropFile == null
-                ? 'Crop gambar / frame, rasio preset.'
+                ? 'Crop gambar atau frame video dengan rasio preset.'
                 : '$name · $cropImgW×$cropImgH',
             action: Row(mainAxisSize: MainAxisSize.min, children: [
               _pillBtn('Dari Frame Video', Icons.movie_outlined,
@@ -2443,8 +2749,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Image.asset(
                   isDark
-                      ? 'assets/conkframe-logo-white.png'
-                      : 'assets/conkframe-logo-black.png',
+                      ? 'assets/frame-logo-white.png'
+                      : 'assets/frame-logo-black.png',
                   width: 64,
                   height: 64),
               const SizedBox(height: 8),
@@ -2575,9 +2881,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   Widget _antrianPage() {
     return Padding(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(34, 30, 34, 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader('Antrian', 'Job jalan + selesai sesi ini.',
+        _pageHeader('Proses', 'Antrian',
+            'Job yang sedang jalan dan yang selesai sesi ini.',
             action: _pillBtn(
                 'Hapus Selesai',
                 Icons.cleaning_services_outlined,
@@ -2611,50 +2918,64 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                     'batal' => 'Batal',
                     _ => 'Gagal',
                   };
-                  return _panel(Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(children: [
-                          Expanded(
-                              child: Text('${j.kind} — ${j.input}',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: t.text))),
-                          _chip(label, j.status == 'selesai', null),
-                        ]),
-                        if (j.status == 'jalan') ...[
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                                value: j.progress,
-                                minHeight: 7,
-                                backgroundColor: t.track,
-                                color: t.fill),
-                          ),
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: _pillBtn('Batal', Icons.close, _cancelActive,
-                                small: true, width: 84),
-                          ),
-                        ],
-                        if (j.output.isNotEmpty) ...[
-                          const SizedBox(height: 6),
+                  return _panel(Row(children: [
+                    Container(
+                        width: 92,
+                        height: 52,
+                        decoration: BoxDecoration(
+                            color: t.container,
+                            borderRadius: BorderRadius.circular(10)),
+                        alignment: Alignment.center,
+                        child: Icon(Icons.movie_outlined,
+                            size: 20, color: t.muted)),
+                    const SizedBox(width: 16),
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
                           Row(children: [
                             Expanded(
-                                child: Text(j.output,
+                                child: Text('${j.kind} — ${j.input}',
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                        fontSize: 11, color: t.muted))),
-                            _pillBtn('Buka Folder', Icons.folder_outlined,
-                                () => _openFolderOf(j.output),
-                                small: true, width: 122),
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: t.text))),
+                            _chip(label, j.status == 'selesai', null),
                           ]),
-                        ],
-                      ]));
+                          if (j.status == 'jalan') ...[
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                  value: j.progress,
+                                  minHeight: 6,
+                                  backgroundColor: t.track,
+                                  color: t.fill),
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: _pillBtn(
+                                  'Batal', Icons.close, _cancelActive,
+                                  small: true, width: 84),
+                            ),
+                          ],
+                          if (j.output.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Row(children: [
+                              Expanded(
+                                  child: Text(j.output,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 11, color: t.muted))),
+                              _pillBtn('Buka Folder', Icons.folder_outlined,
+                                  () => _openFolderOf(j.output),
+                                  small: true, width: 122),
+                            ]),
+                          ],
+                        ])),
+                  ]));
                 },
               );
             },
@@ -2666,9 +2987,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
 
   Widget _riwayatPage() {
     return Padding(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(34, 30, 34, 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader('Riwayat', 'Ekspor terakhir, kesimpen otomatis.',
+        _pageHeader('Ekspor', 'Riwayat',
+            'Ekspor terakhir, tersimpan otomatis di perangkatmu.',
             action: _pillBtn(
                 'Hapus Riwayat',
                 Icons.delete_outline,
@@ -2680,7 +3002,17 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                       },
                 small: true,
                 width: 140)),
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Row(children: [
+            Expanded(flex: 5, child: _lab('BERKAS')),
+            Expanded(flex: 2, child: _lab('WAKTU')),
+            Expanded(flex: 3, child: _lab('LOKASI')),
+            const SizedBox(width: 122),
+          ]),
+        ),
+        const SizedBox(height: 10),
         Expanded(
           child: history.isEmpty
               ? _panel(Text('Belum ada riwayat ekspor.',
@@ -2694,26 +3026,45 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                     final when =
                         '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
                     return _panel(Row(children: [
+                      Container(
+                          width: 92,
+                          height: 52,
+                          decoration: BoxDecoration(
+                              color: t.container,
+                              borderRadius: BorderRadius.circular(10)),
+                          alignment: Alignment.center,
+                          child: Icon(Icons.image_outlined,
+                              size: 20, color: t.muted)),
+                      const SizedBox(width: 16),
                       Expanded(
+                        flex: 5,
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('${e.kind} — ${e.input}',
+                              Text(e.kind,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 15,
                                       fontWeight: FontWeight.w700,
                                       color: t.text)),
                               const SizedBox(height: 3),
-                              Text(
-                                  '$when · ${e.status}${e.output.isEmpty ? '' : ' · ${e.output}'}',
+                              Text(e.input,
                                   overflow: TextOverflow.ellipsis,
-                                  style:
-                                      TextStyle(fontSize: 11, color: t.muted)),
+                                  style: TextStyle(
+                                      fontSize: 12.5, color: t.muted)),
                             ]),
                       ),
+                      Expanded(
+                          flex: 2,
+                          child: Text(when,
+                              style: TextStyle(fontSize: 13, color: t.muted))),
+                      Expanded(
+                          flex: 3,
+                          child: Text(e.output,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: t.muted))),
                       if (e.output.isNotEmpty)
-                        _pillBtn('Buka Folder', Icons.folder_outlined,
+                        _pillBtn('Buka', Icons.folder_outlined,
                             () => _openFolderOf(e.output),
                             small: true, width: 122),
                     ]));
@@ -2736,10 +3087,10 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             child: Focus(
               canRequestFocus: false,
               child: Material(
-                color: t.inspector,
-                borderRadius: BorderRadius.circular(13),
+                color: t.card,
+                borderRadius: BorderRadius.circular(21),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(21),
                   onTap: () {
                     setState(() => p.themeMode = mode);
                     _savePrefs();
@@ -2748,7 +3099,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(13),
+                      borderRadius: BorderRadius.circular(21),
                       border: Border.all(
                           color: active ? t.fill : t.barBorder,
                           width: active ? 2.5 : 1),
@@ -2757,7 +3108,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
-                            height: 74,
+                            height: 92,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(9),
                               border: Border.all(color: t.barBorder),
@@ -2831,10 +3182,24 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     }
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(34, 30, 34, 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _pageHeader('Pengaturan', 'Simple aja, tema doang yang utama.'),
-        const SizedBox(height: 14),
+        _pageHeader(
+            'Preferensi', 'Pengaturan', 'Tema, folder simpan, dan performa.'),
+        const SizedBox(height: 20),
+        Row(children: [
+          for (final label in [
+            'Tampilan',
+            'Penyimpanan',
+            'Performa',
+            'Diagnostik',
+            'Tentang'
+          ]) ...[
+            _chip(label, label == 'Tampilan', null),
+            const SizedBox(width: 8),
+          ],
+        ]),
+        const SizedBox(height: 20),
         Row(children: [
           themeCard('terang', 'Terang', 'Putih bersih'),
           const SizedBox(width: 10),
@@ -2876,7 +3241,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Folder output',
+                    Text('Folder simpan',
                         style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -2903,14 +3268,16 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
                             color: t.text)),
-                    Text('ConkFrame v$kVersion · by Eja',
+                    Text('Frame v$kVersion · by Eja',
                         style: TextStyle(fontSize: 11, color: t.muted)),
                   ]),
             ),
             _chip('Terbaru', false, null),
           ]),
         ])),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
+        _panel(_settingsSection()),
+        const SizedBox(height: 16),
         _panel(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Diagnostik',
               style: TextStyle(
@@ -2952,8 +3319,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
               width: w,
               height: h,
               decoration: BoxDecoration(
-                color: t.emptyBg,
-                borderRadius: BorderRadius.circular(14),
+                color: t.container,
+                borderRadius: BorderRadius.circular(21),
               ),
               clipBehavior: Clip.antiAlias,
               child: Stack(fit: StackFit.expand, children: [
@@ -2973,8 +3340,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                               Column(mainAxisSize: MainAxisSize.min, children: [
                             Image.asset(
                                 isDark
-                                    ? 'assets/conkframe-logo-white.png'
-                                    : 'assets/conkframe-logo-black.png',
+                                    ? 'assets/frame-logo-white.png'
+                                    : 'assets/frame-logo-black.png',
                                 width: 72,
                                 height: 72),
                             const SizedBox(height: 8),
@@ -2988,12 +3355,29 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                             Text(
                                 hasFile
                                     ? 'Sebentar bang, frame lagi diambil'
-                                    : 'Klik area ini buat pilih video\natau drag & drop file ke sini',
+                                    : 'Klik buka video, atau drag & drop file ke sini',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(fontSize: 12, color: t.muted)),
                           ]),
                         ),
                 ),
+                if (hasFile)
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 11, vertical: 5),
+                      decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.72),
+                          borderRadius: BorderRadius.circular(999)),
+                      child: Text(fileName,
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white)),
+                    ),
+                  ),
                 if (hasFile)
                   Positioned(
                     left: 12,
@@ -3245,7 +3629,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
             const SizedBox(height: 10),
             Container(height: 1, color: t.divider),
             const SizedBox(height: 10),
-            _lab('BATCH TIAP (DTK)'),
+            _lab('INTERVAL BATCH (DTK)'),
             const SizedBox(height: 7),
             Row(children: [
               for (final (i, v) in [0.1, 0.5, 1.0, 2.0, 5.0].indexed) ...[
@@ -3291,7 +3675,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                   style: TextStyle(fontSize: 11, color: t.warn, height: 1.4)),
             ],
             const SizedBox(height: 10),
-            _lab('RENTANG BATCH'),
+            _lab('RENTANG'),
             const SizedBox(height: 7),
             _rangeRow(
                 'Mulai',
@@ -3313,7 +3697,24 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         })
                     : null),
             const SizedBox(height: 7),
-            Text('${fmtTime(batchStart)} – ${fmtTime(batchEnd)}\n$batchInfo',
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                  color: t.container, borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                Expanded(
+                    child: Text('Frame ±$batchEst',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: t.text))),
+                Expanded(
+                    child: Text('Estimasi ${_fmtBytes(_batchEstBytes)}',
+                        style: TextStyle(fontSize: 13, color: t.muted))),
+              ]),
+            ),
+            const SizedBox(height: 7),
+            Text('${fmtTime(batchStart)} – ${fmtTime(batchEnd)} · $batchInfo',
                 style: TextStyle(fontSize: 11, color: t.muted, height: 1.45)),
             if (batchEst > 1000)
               Padding(
@@ -3341,7 +3742,8 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       _progressBar(),
       const SizedBox(height: 10),
       _pillBtn('Ambil Batch', Icons.layers_outlined,
-          hasFile && !busy && !picking ? _saveBatch : null),
+          hasFile && !busy && !picking ? _saveBatch : null,
+          primary: true),
     ]);
   }
 
@@ -3375,8 +3777,22 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         })
                     : null),
             const SizedBox(height: 7),
-            Text('Durasi ${fmtDur(cutEnd - cutStart)} dtk',
-                style: TextStyle(fontSize: 11, color: t.muted)),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                  color: t.container, borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                Expanded(
+                    child: Text('Durasi ${fmtDur(cutEnd - cutStart)} dtk',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: t.text))),
+                Expanded(
+                    child: Text('Mode ${p.cutFast ? 'Cepat' : 'Akurat'}',
+                        style: TextStyle(fontSize: 13, color: t.muted))),
+              ]),
+            ),
             const SizedBox(height: 10),
             _lab('MODE'),
             const SizedBox(height: 7),

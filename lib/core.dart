@@ -1,4 +1,4 @@
-// ConkFrame core logic murni (tanpa Flutter/IO) — unit-testable.
+// Frame core logic murni (tanpa Flutter/IO) — unit-testable.
 // Probe parsing, estimasi batch, format waktu, sanitasi nama, prefs.
 import 'dart:io';
 import 'dart:math' as math;
@@ -274,7 +274,7 @@ class Prefs {
   bool formatPng = true;
   double quality = 95;
   double interval = 0.1;
-  bool cutFast = false;
+  bool cutFast = true;
   bool batchUnique = true; // legacy, dimigrasi ke batchMode
   String batchMode = 'unik'; // unik | interval | interpolasi
   bool pngFast = true;

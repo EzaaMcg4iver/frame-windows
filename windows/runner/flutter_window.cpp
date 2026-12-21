@@ -36,13 +36,13 @@ bool FlutterWindow::OnCreate() {
 
   // Drag & drop file dari Explorer -> Dart lewat method channel.
   drop_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      flutter_controller_->engine()->messenger(), "conkframe/drop",
+      flutter_controller_->engine()->messenger(), "frame/drop",
       &flutter::StandardMethodCodec::GetInstance());
   DragAcceptFiles(GetHandle(), TRUE);
 
   // Channel tema titlebar dari Dart (setDark).
   window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-      flutter_controller_->engine()->messenger(), "conkframe/window",
+      flutter_controller_->engine()->messenger(), "frame/window",
       &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -90,7 +90,7 @@ void FlutterWindow::SaveWindowState() {
   wchar_t appdata[32768];
   DWORD len = GetEnvironmentVariableW(L"APPDATA", appdata, 32768);
   if (len == 0 || len >= 32768) return;
-  std::wstring dir = std::wstring(appdata) + L"\\ConkFrame";
+  std::wstring dir = std::wstring(appdata) + L"\\Frame";
   CreateDirectoryW(dir.c_str(), nullptr);
   std::ofstream out(dir + L"\\window.txt");
   out << x << " " << y << " " << w << " " << h << " "

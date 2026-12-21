@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Conk Labs" "\0"
-            VALUE "FileDescription", "ConkFrame" "\0"
+            VALUE "CompanyName", "Becca Labs" "\0"
+            VALUE "FileDescription", "Frame" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "ConkFrame" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.conkframe. All rights reserved." "\0"
-            VALUE "OriginalFilename", "conkframe.exe" "\0"
-            VALUE "ProductName", "ConkFrame" "\0"
+            VALUE "InternalName", "Frame" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Becca Labs. All rights reserved." "\0"
+            VALUE "OriginalFilename", "Frame.exe" "\0"
+            VALUE "ProductName", "Frame" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

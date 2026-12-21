@@ -17,9 +17,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   // Single instance: instance kedua fokusin window yang udah ada, terus keluar.
-  HANDLE mutex = ::CreateMutexW(nullptr, TRUE, L"ConkFrameSingleInstance");
+  HANDLE mutex = ::CreateMutexW(nullptr, TRUE, L"FrameSingleInstance");
   if (mutex && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"ConkFrame");
+    HWND existing = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Frame");
     if (existing) {
       if (::IsIconic(existing)) ::ShowWindow(existing, SW_RESTORE);
       ::SetForegroundWindow(existing);
@@ -57,7 +57,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     wchar_t appdata[32768];
     DWORD len = GetEnvironmentVariableW(L"APPDATA", appdata, 32768);
     if (len > 0 && len < 32768) {
-      std::ifstream in(std::wstring(appdata) + L"\\ConkFrame\\window.txt");
+      std::ifstream in(std::wstring(appdata) + L"\\Frame\\window.txt");
       long long x = 0, y = 0, w = 0, h = 0, maximized = 0;
       if (in >> x >> y >> w >> h) {
         in >> maximized;
@@ -81,7 +81,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       }
     }
   }
-  if (!window.Create(L"ConkFrame", origin, size)) {
+  if (!window.Create(L"Frame", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
