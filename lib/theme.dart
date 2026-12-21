@@ -25,19 +25,18 @@ class T extends ThemeExtension<T> {
   Color get muted => dark ? const Color(0xFFA3A3AF) : const Color(0xFF6B6B76);
   Color get disabledText =>
       dark ? const Color(0xFF6B6B76) : const Color(0xFFA3A3AF);
-  Color get disabledBg =>
-      dark ? const Color(0xFF24242A) : const Color(0xFFEDEDF1);
+  Color get disabledBg => card;
   Color get btn => card;
   Color get btnBorder => barBorder;
-  Color get chip => container;
+  Color get chip => card;
   Color get chipText => text;
   Color get track => container;
   Color get fill => text;
   Color get emptyBg => container;
   Color get topbar => bg;
   Color get inspector => card;
-  Color get iconBtn => container;
-  Color get timeBox => container;
+  Color get iconBtn => card;
+  Color get timeBox => card;
   Color get divider => barBorder;
   Color get lab => text;
   Color get warn => text;
@@ -80,19 +79,20 @@ class T extends ThemeExtension<T> {
   }
 }
 
-/// Token layout Music: page pad 20, section gap 16, radius
-/// card 18 / kontrol 14 / kecil 10. Ukuran kontrol seragam:
-/// header+primary 40, small 36, chip 34, nav 40.
+/// Token layout Music: page pad 20, section gap 16. Radius
+/// disamain patokan button Open/Copy/Clear: card+kontrol 16,
+/// kecil 12, nav pill 999. Ukuran: header+primary 40, small 36,
+/// chip 34, nav 48 (pill Music), icon nav 22.
 const kPagePad = 20.0;
 const kSectionGap = 16.0;
-const kCardRadius = 18.0;
-const kControlRadius = 14.0;
-const kSmallRadius = 10.0;
+const kCardRadius = 16.0;
+const kControlRadius = 16.0;
+const kSmallRadius = 12.0;
 const kBtnHeight = 40.0;
 const kBtnSmallHeight = 36.0;
 const kChipHeight = 34.0;
-const kNavHeight = 40.0;
-const kIconNav = 18.0;
+const kNavHeight = 46.0;
+const kIconNav = 22.0;
 const kIconBtn = 17.0;
 
 const kFontFallback = ['Segoe UI', 'Arial', 'sans-serif'];

@@ -224,7 +224,7 @@ Input #0, matroska,webm, from 'x.mkv':
     expect(find.text('Exports, last 14 days'), findsOneWidget);
     for (final label in [
       'Home',
-      'Convert MP4 → PNG',
+      'Convert',
       'Cut Video',
       'Crop Image',
       'Queue',
@@ -233,7 +233,7 @@ Input #0, matroska,webm, from 'x.mkv':
     ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
-    await tester.tap(find.text('Convert MP4 → PNG').first);
+    await tester.tap(find.text('Convert').first);
     await tester.pump();
     expect(find.text('Convert MP4 to PNG'), findsOneWidget);
     expect(find.text('Save Frame'), findsOneWidget);
