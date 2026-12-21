@@ -1,5 +1,5 @@
 // ignore_for_file: deprecated_member_use
-// Frame v0.6.6 Flutter Windows by Becca Labs — redesign brand kit mono,
+// Frame v0.6.7 Flutter Windows by Becca Labs — redesign brand kit mono,
 // logo Stacked Frames. ffmpeg.exe wajib sebelahan Frame.exe (installer).
 // Pipeline installer-only, tanpa updater.
 import 'dart:async';
@@ -14,7 +14,7 @@ import 'core.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const kVersion = '0.6.6';
+const kVersion = '0.6.7';
 
 void main(List<String> args) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1874,9 +1874,9 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     );
   }
 
-  // labelOnly = chip status/label (ora bisa diklik): bg container,
-  // teks muted, tanpa border — beda dari chip disabled (putih/card,
-  // border barBorder, teks disabledText) dan chip aktif (hitam).
+  // labelOnly = chip status/label (ora bisa diklik): bg putih
+  // (dark: card) + border barBorder, teks muted — patokan badge
+  // Latest/This month/Total, sama kayak button putih+border.
   Widget _chip(String label, bool active, VoidCallback? onTap,
       {IconData? icon,
       double padX = 12,
@@ -1901,17 +1901,13 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           child: _Hover((hovered) => SizedBox(
                 height: kChipHeight,
                 child: Material(
-                  color: active
-                      ? t.activeBg
-                      : labelOnly
-                          ? t.container
-                          : t.chip,
+                  color: active ? t.activeBg : t.chip,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(kControlRadius),
-                      side: active || labelOnly
+                      side: active
                           ? BorderSide.none
                           : BorderSide(
-                              color: hovered && !disabled
+                              color: hovered && !disabled && !labelOnly
                                   ? t.borderHover
                                   : t.barBorder)),
                   child: InkWell(
@@ -2111,13 +2107,6 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
       child: Row(children: [
         // Segaris tepi kiri logo sidebar (20 pad + 6).
         const SizedBox(width: 26),
-        pill(
-            sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
-            sidebarCollapsed
-                ? Icons.keyboard_double_arrow_right
-                : Icons.keyboard_double_arrow_left,
-            () => setState(() => sidebarCollapsed = !sidebarCollapsed)),
-        const SizedBox(width: 8),
         pill(isDark ? 'Light mode' : 'Dark mode',
             isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
             () {
@@ -2174,6 +2163,45 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
     ('History', Icons.history_outlined),
     ('Settings', Icons.tune_outlined),
   ];
+
+  // Tombol ciutkan di samping logo sidebar, kayak Music:
+  // kotak 34 putih (dark: card) + border, icon double-arrow.
+  Widget _collapseBtn() {
+    return Tooltip(
+      message: sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+      child: Semantics(
+        button: true,
+        label: sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+        child: ExcludeSemantics(
+          child: Focus(
+            canRequestFocus: false,
+            child: _Hover((hovered) => Material(
+                  color: t.card,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(kSmallRadius),
+                      side: BorderSide(
+                          color: hovered ? t.borderHover : t.barBorder)),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(kSmallRadius),
+                    onTap: () =>
+                        setState(() => sidebarCollapsed = !sidebarCollapsed),
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Icon(
+                          sidebarCollapsed
+                              ? Icons.keyboard_double_arrow_right
+                              : Icons.keyboard_double_arrow_left,
+                          size: 18,
+                          color: t.muted),
+                    ),
+                  ),
+                )),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _sidebar() {
     final collapsed = sidebarCollapsed;
@@ -2286,15 +2314,17 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
           color: t.bg, border: Border(right: BorderSide(color: t.barBorder))),
       padding: EdgeInsets.fromLTRB(collapsed ? 12 : 20, 18, collapsed ? 12 : 20, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (collapsed)
-          Center(child: logo)
-        else
+        if (collapsed) ...[
+          Center(child: logo),
+          const SizedBox(height: 8),
+          Center(child: _collapseBtn()),
+        ] else
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(children: [
               logo,
               const SizedBox(width: 10),
-              Flexible(
+              Expanded(
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -2304,6 +2334,7 @@ if ($d.ShowDialog($owner) -eq 'OK') { [Console]::Out.Write($d.FileName) } else {
                         overflow: TextOverflow.ellipsis,
                         style: ts(t, 12.5, color: t.muted)),
                   ])),
+              _collapseBtn(),
             ]),
           ),
         const SizedBox(height: 12),
